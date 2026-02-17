@@ -29,3 +29,9 @@ steps:
         equals:
           left: "${ctx.billingAdmin.status}"
           right: "200"
+
+      - type: assert
+        name: "users.status == billing.status"
+        equals:
+          left: "${ctx.usersAdmin.status}"
+          right: "${ctx.billingAdmin.status}"
