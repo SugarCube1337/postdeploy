@@ -29,9 +29,11 @@ export function interpolateEnvString(raw: string): string {
         }
     );
 
-    // Если после replace остались плейсхолдеры — это ошибка конфига/синтаксиса
-    if (replaced.includes("${")) {
-        throw new Error(`Unresolved placeholder(s) after env interpolation: "${replaced}"`);
+    // После env-интерполяции допускаем плейсхолдеры контекста (${ctx....}),
+    // но запрещаем оставшиеся env-плейсхолдеры (${SOME_VAR} / ${SOME_VAR:-x})
+    const unresolvedEnv = replaced.match(/\$\{[A-Z0-9_]+(?::-[^}]*)?\}/);
+    if (unresolvedEnv) {
+        throw new Error(`Unresolved env placeholder after env interpolation: "${unresolvedEnv[0]}" in "${replaced}"`);
     }
 
     return replaced;
