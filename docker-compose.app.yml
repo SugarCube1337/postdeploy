@@ -1,0 +1,18 @@
+version: "3.9"
+
+networks:
+  postdeploy-net:
+    external: true
+
+services:
+  postdeploy-tests:
+    build: .
+    networks:
+      - postdeploy-net
+    environment:
+      CONFIG_FILE: /etc/postdeploy/config.yaml
+      KAFKA_BROKERS: kafka:9092
+      PG_DSN: postgres://postgres:postgres@postgres:5432/postgres
+      KAFKAJS_NO_PARTITIONER_WARNING: "1"
+    volumes:
+      - ./config.docker.yaml:/etc/postdeploy/config.yaml:ro

@@ -1,46 +1,43 @@
-# ===== Node.js =====
+# ----------------------------
+# Node
+# ----------------------------
 node_modules/
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
 
-# ===== Build artifacts =====
+# ----------------------------
+# Build
+# ----------------------------
 dist/
 build/
-out/
 *.tsbuildinfo
 
-# ===== Runtime / local configs =====
+# ----------------------------
+# Environment
+# ----------------------------
 .env
 .env.*
-config.yaml
-config.local.yaml
+!.env.example
 
-# ===== Logs =====
+# локальные конфиги сред (не коммитим)
+config.local.yaml
+config.stage.yaml
+
+# ----------------------------
+# Logs
+# ----------------------------
 logs/
 *.log
 
-# ===== OS / IDE =====
+# ----------------------------
+# IDE
+# ----------------------------
+.vscode/
+.idea/
+
+# ----------------------------
+# OS
+# ----------------------------
 .DS_Store
 Thumbs.db
-
-# JetBrains (WebStorm, IntelliJ)
-.idea/
-*.iml
-
-# VS Code
-.vscode/
-!.vscode/extensions.json
-
-# ===== Docker =====
-docker-compose.override.yml
-
-# ===== Temporary / cache =====
-tmp/
-temp/
-.cache/
-
-# ===== Test artifacts =====
-coverage/
-.allure/

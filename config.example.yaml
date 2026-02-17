@@ -2,47 +2,87 @@ defaults:
   timeoutMs: 8000
   retries: 1
 
-kafka:
-  brokers: ["${KAFKA_BROKERS}"]
-  clientId: "postdeploy-tests"
-  topicPrefix: "pd"
+connections:
+  postgres:
+    main:
+      host: ${PG_HOST}
+      port: ${PG_PORT:-5432}
+      database: ${PG_DB}
+      user: ${PG_USER}
+      password: ${PG_PASSWORD}
+      sslMode: ${PG_SSL_MODE:-disable}
+      # caFile: ${PG_CA_FILE}   # если нужно verify-ca/full и файл примонтирован
 
-postgres:
-  connectionString: "${PG_DSN}"
+  kafka:
+    core:
+      brokers: [ "${KAFKA_BROKERS}" ]
+      clientId: "${KAFKA_CLIENT_ID:-postdeploy-tests}"
+      topicPrefix: "${KAFKA_TOPIC_PREFIX:-pd}"
+      ssl:
+        enabled: ${KAFKA_SSL_ENABLED:-false}
+        caFile: ${KAFKA_CA_FILE:-}
+        certFile: ${KAFKA_CERT_FILE:-}
+        keyFile: ${KAFKA_KEY_FILE:-}
+        rejectUnauthorized: ${KAFKA_SSL_REJECT_UNAUTHORIZED:-true}
 
 steps:
-  - type: http
-    name: "users-api health"
-    url: "http://users-api:8080/health"
-    expect:
-      status: 200
-      jsonPathEquals:
-        "$.status": "OK"
-
-  - type: group
-    name: "critical checks in parallel"
-    mode: parallel
-    steps:
-      - type: http
-        name: "billing-api health"
-        url: "http://billing-api:8080/health"
-        expect: { status: 200 }
-
-      - type: postgres
-        name: "postgres basic query"
-        query: "select 1 as ok"
-        expect:
-          rowsMin: 1
+  - type: postgres
+    name: "pg main ping"
+    connectionRef: main
+    query: "select 1"
+    expect: { rowsMin: 1 }
 
   - type: kafka
-    name: "kafka roundtrip"
+    name: "kafka core roundtrip"
+    connectionRef: core
     topic: "postdeploy-roundtrip"
-    message:
-      key: "ping"
-      value: "{\"type\":\"ping\"}"
+    message: { key: "ping", value: "{\"type\":\"ping\"}" }
     expect:
-      consume:
-        groupId: "pd-consumer"
-        timeoutMs: 5000
-        match:
-          key: "ping"
+      consume: { groupId: "pd-consumer", timeoutMs: 5000, match: { key: "ping" } }
+
+  - type: sequence
+    name: auth flow
+    steps:
+      - type: http
+        name: get token
+        method: POST
+        url: "${AUTH_URL}/token"
+        body:
+          login: ${AUTH_LOGIN}
+          password: ${AUTH_PASSWORD}
+        saveAs: tokenResp
+
+      - type: http
+        name: call api
+        url: "${API_URL}/data"
+        headers:
+          Authorization: "Bearer ${ctx.tokenResp.data.access_token}"
+        expect: { status: 200 }
+
+  - type: http
+    name: get users mappings
+    url: "${USERS_BASE_URL}/__admin/mappings"
+    expect: { status: 200 }
+    saveAs: usersMappings
+
+  - type: assert
+    name: mappings response exists
+    exists: "${ctx.usersMappings.status}"
+#Сравнить два значения
+  - type: assert
+    name: status is 200
+    equals:
+      left: "${ctx.usersMappings.status}"
+      right: "200"
+#Проверить contains
+  - type: assert
+    name: body contains something
+    contains:
+      value: "${ctx.usersMappings.data}"
+      substring: "mappings"
+#Regex
+  - type: assert
+    name: token looks like jwt
+    matches:
+      value: "${ctx.tokenResp.data.access_token}"
+      regex: "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"

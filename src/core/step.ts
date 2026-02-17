@@ -1,16 +1,26 @@
+import { KafkaConnectionConfig, PostgresConnectionConfig } from "../config/types";
+
 export type StepStatus = "PASS" | "FAIL";
 
-export interface StepResult {
+export type StepResult = {
     status: StepStatus;
-    details?: Record<string, unknown>;
-    error?: string; //error?: { message: string }
     durationMs: number;
-}
+    error?: string;
+    details?: Record<string, unknown>;
 
-export interface StepContext { 
+    // NEW: сырой результат шага (для сохранения/сравнения)
+    output?: unknown;
+};
+
+export interface StepContext {
     defaults: { timeoutMs: number; retries: number };
-    kafka?: { brokers: string[]; clientId: string; topicPrefix?: string };
-    postgres?: { connectionString: string };
+
+    postgresConnections: Record<string, PostgresConnectionConfig>;
+    kafkaConnections: Record<string, KafkaConnectionConfig>;
+
+    // NEW: общий контекст выполнения (shared state)
+    state: Record<string, any>;
+
     log: (msg: string, meta?: Record<string, unknown>) => void;
 }
 
