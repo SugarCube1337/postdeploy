@@ -1,0 +1,11 @@
+steps:
+  - type: group
+    name: "parallel with saveAs must fail"
+    mode: parallel
+    steps:
+      - type: http
+        name: "users admin"
+        method: GET
+        url: "${USERS_BASE_URL}/__admin"
+        expect: { status: 200 }
+        saveAs: u

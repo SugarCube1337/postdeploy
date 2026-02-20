@@ -1,0 +1,16 @@
+steps:
+  - type: group
+    name: "parallel http checks"
+    mode: parallel
+    steps:
+      - type: http
+        name: "users admin"
+        method: GET
+        url: "${USERS_BASE_URL}/__admin"
+        expect: { status: 200 }
+
+      - type: http
+        name: "billing admin"
+        method: GET
+        url: "${BILLING_BASE_URL}/__admin"
+        expect: { status: 200 }

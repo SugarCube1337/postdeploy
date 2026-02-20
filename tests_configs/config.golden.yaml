@@ -35,3 +35,4 @@ steps:
         equals:
           left: "${ctx.usersAdmin.status}"
           right: "${ctx.billingAdmin.status}"
+        saveAs: v3

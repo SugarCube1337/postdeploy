@@ -1,0 +1,22 @@
+steps:
+  - type: sequence
+    name: "golden: ctx in url"
+    steps:
+      - type: http
+        name: "users mappings"
+        method: GET
+        url: "${USERS_BASE_URL}/__admin/mappings"
+        expect: { status: 200 }
+        saveAs: usersMappings
+
+      - type: http
+        name: "repeat request (ctx not required but sequence ok)"
+        method: GET
+        url: "${USERS_BASE_URL}/__admin/mappings"
+        expect: { status: 200 }
+
+      - type: assert
+        name: "usersMappings.status == 200"
+        equals:
+          left: "${ctx.usersMappings.status}"
+          right: "200"

@@ -1,0 +1,26 @@
+steps:
+  - type: sequence
+    name: "golden: assert ops"
+    steps:
+      - type: http
+        name: "users admin"
+        method: GET
+        url: "${USERS_BASE_URL}/__admin"
+        expect: { status: 200 }
+        saveAs: u
+
+      - type: assert
+        name: "exists"
+        exists: "${ctx.u.status}"
+
+      - type: assert
+        name: "equals"
+        equals:
+          left: "${ctx.u.status}"
+          right: "200"
+
+      - type: assert
+        name: "matches"
+        matches:
+          value: "${ctx.u.status}"
+          regex: "^[0-9]{3}$"

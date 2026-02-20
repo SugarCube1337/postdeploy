@@ -1,0 +1,15 @@
+connections:
+  postgres:
+    main:
+      host: ${PG_HOST}
+      port: ${PG_PORT:-5432}
+      database: ${PG_DB}
+      user: ${PG_USER}
+      password: ${PG_PASSWORD}
+
+steps:
+  - type: postgres
+    name: "pg unknown ref"
+    connectionRef: doesNotExist
+    query: "select 1"
+    expect: { rowsMin: 1 }
