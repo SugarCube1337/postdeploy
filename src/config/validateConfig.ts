@@ -220,8 +220,45 @@ function validateHttpStep(step: Record<string, unknown>, path: string, errors: V
 
     if (step.expect !== undefined) {
         const expect = assertObject(step.expect, `${path}.expect`, errors);
-        if (expect && expect.status !== undefined && !isPositiveNumber(expect.status)) {
+        if (!expect) return;
+
+        if (expect.status !== undefined && !isPositiveNumber(expect.status)) {
             pushError(errors, `${path}.expect.status`, "must be a positive number");
+        }
+
+        if (expect.bodyContains !== undefined && !isNonEmptyString(expect.bodyContains)) {
+            pushError(errors, `${path}.expect.bodyContains`, "must be a non-empty string");
+        }
+
+        if (expect.jsonPathExists !== undefined) {
+            if (!Array.isArray(expect.jsonPathExists)) {
+                pushError(errors, `${path}.expect.jsonPathExists`, "must be an array of strings");
+            } else {
+                expect.jsonPathExists.forEach((item, i) => {
+                    if (!isNonEmptyString(item)) {
+                        pushError(errors, `${path}.expect.jsonPathExists[${i}]`, "must be a non-empty string");
+                    }
+                });
+            }
+        }
+
+        if (expect.jsonPathEquals !== undefined) {
+            if (!Array.isArray(expect.jsonPathEquals)) {
+                pushError(errors, `${path}.expect.jsonPathEquals`, "must be an array");
+            } else {
+                expect.jsonPathEquals.forEach((item, i) => {
+                    const rule = assertObject(item, `${path}.expect.jsonPathEquals[${i}]`, errors);
+                    if (!rule) return;
+
+                    if (!isNonEmptyString(rule.path)) {
+                        pushError(errors, `${path}.expect.jsonPathEquals[${i}].path`, "must be a non-empty string");
+                    }
+
+                    if (!Object.prototype.hasOwnProperty.call(rule, "equals")) {
+                        pushError(errors, `${path}.expect.jsonPathEquals[${i}].equals`, "is required");
+                    }
+                });
+            }
         }
     }
 }
