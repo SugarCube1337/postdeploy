@@ -2,6 +2,7 @@ import fs from "fs";
 import yaml from "js-yaml";
 import { interpolateEnvDeep } from "./interpolateEnv";
 import { AppConfig } from "./types";
+import { validateConfig } from "./validateConfig";
 
 export function loadConfig(path: string): AppConfig {
     const raw = fs.readFileSync(path, "utf8");
@@ -12,5 +13,8 @@ export function loadConfig(path: string): AppConfig {
     }
 
     const interpolated = interpolateEnvDeep(parsed);
-    return interpolated as AppConfig;
-} // TODO: добавить валидацию конфига (zod/json schema)
+
+    validateConfig(interpolated);
+
+    return interpolated;
+}
