@@ -1,29 +1,26 @@
-# ---------- build stage ----------
-FROM node:20-alpine AS build
+ARG IMG=docker.repo-ci.sfera.inno.local/cont-docker-pub/node:20.18.3-alpine3.21
+
+FROM ${IMG} AS build
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --include=dev
 
 COPY tsconfig.json ./
 COPY src ./src
+
 RUN npm run build
 
 
-# ---------- runtime stage ----------
-FROM node:20-alpine
+FROM ${IMG} AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
-# по умолчанию ожидаем, что конфиг примонтирован (compose/контур)
 ENV CONFIG_FILE=/etc/postdeploy/config.yaml
 
-# ставим только prod-зависимости
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# копируем артефакты сборки
 COPY --from=build /app/dist ./dist
 
-# опционально: можно оставить пример для docker run без volume
-COPY config.example.yaml /app/conf
+CMD ["node", "dist/main.js"]
