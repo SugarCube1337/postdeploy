@@ -10,9 +10,7 @@ function buildPgSsl(cfg: {
 
     if (mode === "disable") return false;
 
-    // require / verify-ca / verify-full
     const rejectUnauthorized = mode === "verify-ca" || mode === "verify-full";
-
     const ca = cfg.caFile ? fs.readFileSync(cfg.caFile, "utf8") : undefined;
 
     return ca
@@ -30,6 +28,7 @@ export class PostgresStep implements Step {
 
     async run(ctx: StepContext): Promise<StepResult> {
         const t0 = Date.now();
+        const timeoutMs = ctx.defaults.timeoutMs;
 
         const ref = this.connectionRef ?? "default";
         const c = ctx.postgresConnections[ref];
@@ -44,13 +43,22 @@ export class PostgresStep implements Step {
             user: c.user,
             password: c.password,
             ssl: buildPgSsl({ sslMode: c.sslMode, caFile: c.caFile }),
+            connectionTimeoutMillis: timeoutMs,
+            query_timeout: timeoutMs,
+            statement_timeout: timeoutMs,
         });
 
         try {
-            ctx.log("PG connect", { ref, host: c.host, port: c.port ?? 5432, db: c.database });
+            ctx.log("PG connect", {
+                ref,
+                host: c.host,
+                port: c.port ?? 5432,
+                db: c.database,
+                timeoutMs,
+            });
             await client.connect();
 
-            ctx.log("PG query", { ref });
+            ctx.log("PG query", { ref, timeoutMs });
             const res = await client.query(this.query);
 
             const rowsMin = this.expect.rowsMin ?? 0;
