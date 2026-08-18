@@ -1,43 +1,27 @@
-# ----------------------------
-# Node
-# ----------------------------
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# ----------------------------
-# Build
-# ----------------------------
 dist/
 build/
 *.tsbuildinfo
 
-# ----------------------------
-# Environment
-# ----------------------------
+# Local environment files
 .env
 .env.*
 !.env.example
 
-# локальные конфиги сред (не коммитим)
-config.local.yaml
-config.stage.yaml
+# Local runtime configs
+config/config.local.yaml
+config/config.stage.yaml
+config/config.*.local.yaml
 
-# ----------------------------
 # Logs
-# ----------------------------
 logs/
 *.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 
-# ----------------------------
-# IDE
-# ----------------------------
+# IDE / OS
 .vscode/
 .idea/
-
-# ----------------------------
-# OS
-# ----------------------------
 .DS_Store
 Thumbs.db
