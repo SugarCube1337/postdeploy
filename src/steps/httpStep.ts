@@ -22,7 +22,8 @@ export class HttpStep implements Step {
         private timeoutMs?: number,
         private method: Method = "GET",
         private headers?: Record<string, string>,
-        private body?: unknown
+        private body?: unknown,
+        private params?: Record<string, unknown>
     ) {}
 
     async run(ctx: StepContext): Promise<StepResult> {
@@ -35,6 +36,7 @@ export class HttpStep implements Step {
                     method: this.method,
                     headers: this.headers,
                     body: this.body,
+                    params: this.params,
                     expect: this.expect,
                 },
                 ctx.state
@@ -45,6 +47,7 @@ export class HttpStep implements Step {
                 method: resolved.method as Method,
                 headers: resolved.headers as any,
                 data: resolved.body,
+                params: resolved.params,
                 timeout: this.timeoutMs ?? ctx.defaults.timeoutMs,
                 validateStatus: () => true,
             };
