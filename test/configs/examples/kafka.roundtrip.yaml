@@ -1,0 +1,26 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+connections:
+  kafka:
+    core:
+      brokers:
+        - "${KAFKA_BROKERS}"
+      clientId: "${KAFKA_CLIENT_ID:-postdeploy-tests}"
+      topicPrefix: "${KAFKA_TOPIC_PREFIX:-pd}"
+
+steps:
+  - type: kafka
+    name: "Kafka roundtrip"
+    connectionRef: core
+    topic: "${KAFKA_TOPIC:-postdeploy-roundtrip}"
+    message:
+      key: "${KAFKA_MESSAGE_KEY:-postdeploy-health}"
+      value: '{"type":"postdeploy-health"}'
+    expect:
+      consume:
+        groupId: "${KAFKA_CONSUMER_GROUP_ID:-postdeploy-tests}"
+        timeoutMs: 5000
+        match:
+          key: "${KAFKA_MESSAGE_KEY:-postdeploy-health}"
