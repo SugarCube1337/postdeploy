@@ -10,7 +10,7 @@ COPY tsconfig.json ./
 COPY webpack.config.js ./
 COPY src ./src
 
-RUN npm run build:webpack
+RUN npm run build
 
 FROM ${IMG} AS runtime
 WORKDIR /app
