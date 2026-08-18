@@ -18,8 +18,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV CONFIG_FILE=/etc/postdeploy/config.yaml
 
-COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+#COPY package*.json ./
+#RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 

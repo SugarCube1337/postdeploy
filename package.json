@@ -17,6 +17,16 @@
     "@types/node": "^22.0.0",
     "@types/pg": "^8.16.0",
     "ts-node": "^10.9.2",
-    "typescript": "^5.6.0"
-  }
+    "typescript": "^5.9.3"
+  },
+  "description": "docker compose up --build --abort-on-container-exit",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "ssh://git@git.sfera.inno.local:7999/CSPC_PUB/postdeploy-tests.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
 }
