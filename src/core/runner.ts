@@ -2,12 +2,11 @@ import { Step, StepContext, StepResult } from "./step";
 
 export type RunnableStep = { step: Step; saveAs?: string };
 
-
 export async function runSteps(steps: RunnableStep[], ctx: StepContext): Promise<StepResult[]> {
     const results: StepResult[] = [];
 
     for (const item of steps) {
-        const res = await item.step.run(ctx);
+        const res = await runWithRetries(item.step, ctx);
         results.push(res);
 
         if (item.saveAs) {
@@ -19,4 +18,24 @@ export async function runSteps(steps: RunnableStep[], ctx: StepContext): Promise
     }
 
     return results;
+}
+
+async function runWithRetries(step: Step, ctx: StepContext): Promise<StepResult> {
+    const retries = Math.max(0, ctx.defaults.retries ?? 0);
+    let lastResult: StepResult | undefined;
+
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        if (attempt > 0) {
+            ctx.log("Retry step", {
+                step: step.name,
+                attempt: attempt + 1,
+                maxAttempts: retries + 1,
+            });
+        }
+
+        lastResult = await step.run(ctx);
+        if (lastResult.status === "PASS") return lastResult;
+    }
+
+    return lastResult!;
 }
