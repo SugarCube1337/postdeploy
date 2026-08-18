@@ -6,7 +6,7 @@ export async function runSteps(steps: RunnableStep[], ctx: StepContext): Promise
     const results: StepResult[] = [];
 
     for (const item of steps) {
-        const res = await runWithRetries(item.step, ctx);
+        const res = await runStep(item.step, ctx);
         results.push(res);
 
         if (item.saveAs) {
@@ -20,8 +20,8 @@ export async function runSteps(steps: RunnableStep[], ctx: StepContext): Promise
     return results;
 }
 
-async function runWithRetries(step: Step, ctx: StepContext): Promise<StepResult> {
-    const retries = Math.max(0, ctx.defaults.retries ?? 0);
+export async function runStep(step: Step, ctx: StepContext): Promise<StepResult> {
+    const retries = step.retryable === false ? 0 : Math.max(0, ctx.defaults.retries ?? 0);
     let lastResult: StepResult | undefined;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
