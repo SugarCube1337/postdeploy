@@ -1,80 +1,134 @@
-## postdeploy-tests
-## 1. Запуск через Docker Compose 
-### 1.2 Запуск окружения и тестов
+# postdeploy-tests
 
-    docker compose up --build --abort-on-container-exit
+Post-deployment validation runner for HTTP, PostgreSQL and Kafka checks. Test scenarios are described in YAML and executed as individual, sequence or parallel group steps.
 
-Коды завершения:
-- `0` — все проверки прошли успешно
-- `1` — есть упавшие проверки
-- `2` — фатальная ошибка выполнения
+## Requirements
 
-## 2 Локальный запуск 
-###  2.1 Установка зависимостей
+- Node.js 20+
+- npm
+- Docker / Docker Compose for the local integration environment
 
-    npm install
+## Repository layout
 
----
+```text
+src/                  application source
+config/               runtime configuration examples
+test/configs/          validation and integration fixtures
+test/wiremock/         WireMock fixtures
+compose.yaml           local PostgreSQL, Kafka and WireMock environment
+Dockerfile             production runner image
+```
 
-###  2.2 Сборка проекта
+## Local setup
 
-    npm run build
+Create a local environment file if needed:
 
----
-### 2.3 Установка переменных окружения
+```bash
+cp .env.example .env.local
+```
 
-Linux:
+Install dependencies and build:
 
-    export PG_DSN="postgres://user:password@localhost:5432/postgres"
-    export KAFKA_BROKERS="localhost:9092"
+```bash
+npm install
+npm run build
+```
 
-Windows (PowerShell):
+Run with the default example config:
 
-    $env:PG_DSN="postgres://user:password@localhost:5432/postgres"
-    $env:KAFKA_BROKERS="localhost:9092"
+```bash
+npm start
+```
 
----
----
+Run with an explicit config:
 
-### 2.4 Запуск тестов
+```bash
+CONFIG_FILE=./config/config.example.yaml npm start
+```
 
-    node dist/main.js
+PowerShell:
 
-Запуск с указанием конфига:
+```powershell
+$env:CONFIG_FILE="./config/config.example.yaml"
+npm start
+```
 
-    CONFIG_FILE=./config.example.yaml node dist/main.js
+The process exits with:
 
----
-## 3. Запуск в Docker без Compose
+- `0` — all checks passed
+- `1` — at least one check failed
+- `2` — configuration or fatal runtime error
 
-### 3.1 Сборка образа
+## Docker Compose
 
-    docker build -t postdeploy-tests .
+Start only the local dependencies:
 
----
+```bash
+docker compose up -d
+```
 
-### 3.2 Запуск контейнера
+Run the dependencies and the postdeploy runner:
 
-    docker run --rm \
-      -e CONFIG_FILE=/app/config.example.yaml \
-      -e PG_DSN=postgres://postgres:postgres@postgres:5432/postgres \
-      -e KAFKA_BROKERS=kafka:9092 \
-      postdeploy-tests
+```bash
+docker compose --profile app up --build --abort-on-container-exit
+```
 
+Stop the environment:
 
----
+```bash
+docker compose down
+```
 
+The container mounts `config/config.docker.yaml` to `/etc/postdeploy/config.yaml`.
 
-## 4. Проверка логов
+## Configuration
 
-Логи выводятся в стандартный вывод и имеют формат:
+Runtime examples live under `config/`:
 
-    [2026-01-22T08:25:48.123Z] Postdeploy tests starting {"configFile":"./config.yaml"}
-    [2026-01-22T08:25:48.125Z] STEP START: users-api health
-    [2026-01-22T08:25:48.126Z] HTTP request {"url":"http://users-api:8080/health","timeoutMs":8000}
-    [2026-01-22T08:25:50.761Z] RETRY 1/1: users-api health
-    [2026-01-22T08:25:50.762Z] HTTP request {"url":"http://users-api:8080/health","timeoutMs":8000}
-    [2026-01-22T08:25:53.070Z] STEP END: users-api health {"status":"FAIL","durationMs":4945}
-    [2026-01-22T08:25:53.071Z] Postdeploy tests finished {"ok":false}
+- `config/config.example.yaml` — local/example configuration using environment variables
+- `config/config.docker.yaml` — configuration for `compose.yaml`
 
----
+Local or environment-specific files should not be committed. Use names such as:
+
+```text
+config/config.local.yaml
+config/config.stage.yaml
+```
+
+and point `CONFIG_FILE` to the required file.
+
+Supported step types:
+
+- `http`
+- `postgres`
+- `kafka`
+- `sequence`
+- `group`
+- `assert`
+
+HTTP requests support method, headers, body and query parameters. The loader also accepts the nested `request:` form used by production scenarios.
+
+## Test fixtures
+
+Reusable config fixtures are grouped by purpose:
+
+```text
+test/configs/assert/
+test/configs/group/
+test/configs/kafka/
+test/configs/postgres/
+test/configs/sequence/
+test/configs/validation/
+```
+
+Example:
+
+```bash
+CONFIG_FILE=./test/configs/golden.yaml npm start
+```
+
+WireMock mappings used by the local Compose environment are stored under `test/wiremock/`.
+
+## Environment variables
+
+See `.env.example` for the supported local values. Do not commit credentials or environment-specific runtime configs.
