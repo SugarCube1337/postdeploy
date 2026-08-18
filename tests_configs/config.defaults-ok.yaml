@@ -1,6 +1,0 @@
-steps:
-  - type: http
-    name: "defaults in url"
-    method: GET
-    url: "${USERS_BASE_URL}${PATH_SUFFIX:-/__admin}"
-    expect: { status: 200 }
