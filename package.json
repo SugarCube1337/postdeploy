@@ -1,8 +1,10 @@
 {
   "name": "postdeploy-tests",
   "version": "0.1.0",
+  "private": true,
+  "description": "Post-deployment validation runner for HTTP, PostgreSQL and Kafka checks",
   "scripts": {
-    "build:webpack": "webpack",
+    "build": "webpack",
     "start": "node dist/main.js"
   },
   "dependencies": {
@@ -22,15 +24,5 @@
     "typescript": "^5.9.3",
     "webpack": "^5.105.4",
     "webpack-cli": "^7.0.2"
-  },
-  "description": "docker compose up --build --abort-on-container-exit",
-  "main": "index.js",
-  "repository": {
-    "type": "git",
-    "url": "ssh://git@git.sfera.inno.local:7999/CSPC_PUB/postdeploy-tests.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+  }
 }
