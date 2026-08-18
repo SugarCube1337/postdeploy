@@ -1,6 +1,6 @@
 import {loadConfig} from "./config/loadConfig";
 import {log} from "./core/logger";
-import {Step, StepContext} from "./core/step";
+import {StepContext} from "./core/step";
 import {runSteps} from "./core/runner";
 import {HttpStep} from "./steps/httpStep";
 import {PostgresStep} from "./steps/postgresStep";
@@ -11,7 +11,6 @@ import {RunnableStep} from "./core/runner";
 import {SequenceStep} from "./steps/sequenceStep";
 import {AssertStep} from "./steps/assertStep";
 
-
 function buildSteps(defs: any[]): RunnableStep[] {
     return defs.map((d) => {
         const saveAs = d.saveAs as string | undefined;
@@ -20,7 +19,16 @@ function buildSteps(defs: any[]): RunnableStep[] {
             case "http":
                 return {
                     saveAs,
-                    step: new HttpStep(d.name, d.url, d.expect, d.timeoutMs, d.method ?? "GET", d.headers, d.body),
+                    step: new HttpStep(
+                        d.name,
+                        d.url,
+                        d.expect,
+                        d.timeoutMs,
+                        d.method ?? "GET",
+                        d.headers,
+                        d.body,
+                        d.params
+                    ),
                 };
 
             case "postgres":
@@ -34,6 +42,7 @@ function buildSteps(defs: any[]): RunnableStep[] {
 
             case "group":
                 return {saveAs, step: new GroupStep(d.name, d.mode ?? "sequence", buildSteps(d.steps))};
+
             case "assert":
                 return {
                     saveAs,
@@ -53,13 +62,9 @@ function buildSteps(defs: any[]): RunnableStep[] {
 }
 
 async function main() {
-    // 1) откуда читаем конфиг
     const configFile = process.env.CONFIG_FILE ?? "./config.yaml";
-
-    // 2) загрузили конфиг
     const cfg = loadConfig(configFile) as AppConfig;
 
-    // 3) registry подключений (new + legacy)
     const pgRegistry = toRegistry(cfg.connections?.postgres, cfg.postgres);
     const kafkaRegistry = toRegistry(cfg.connections?.kafka, cfg.kafka);
 
@@ -70,16 +75,14 @@ async function main() {
         },
         postgresConnections: pgRegistry,
         kafkaConnections: kafkaRegistry,
-        state: {}, // NEW
+        state: {},
         log,
     };
-
 
     log("Postdeploy tests starting", {configFile});
 
     const steps = buildSteps(cfg.steps);
     const results = await runSteps(steps, ctx);
-
 
     const ok = results.every((r) => r.status === "PASS");
     log("Postdeploy tests finished", {ok});
