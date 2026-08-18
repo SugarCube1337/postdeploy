@@ -1,7 +1,9 @@
 import { Step, StepContext, StepResult } from "../core/step";
-import { runSteps, RunnableStep } from "../core/runner";
+import { runStep, runSteps, RunnableStep } from "../core/runner";
 
 export class GroupStep implements Step {
+    readonly retryable = false;
+
     constructor(
         public name: string,
         private mode: "sequence" | "parallel",
@@ -22,9 +24,6 @@ export class GroupStep implements Step {
             };
         }
 
-        // parallel
-        // ВАЖНО: общий ctx.state => saveAs в параллели может давать гонки.
-        // На первом этапе запрещаем saveAs в parallel.
         for (const s of this.steps) {
             if (s.saveAs) {
                 return {
@@ -35,7 +34,7 @@ export class GroupStep implements Step {
             }
         }
 
-        const results = await Promise.all(this.steps.map((s) => s.step.run(ctx)));
+        const results = await Promise.all(this.steps.map((s) => runStep(s.step, ctx)));
         const ok = results.every((r) => r.status === "PASS");
 
         return {
