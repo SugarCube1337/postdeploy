@@ -1,0 +1,21 @@
+defaults:
+  timeoutMs: 5000
+  retries: 2
+
+connections:
+  postgres:
+    main:
+      host: "${PG_HOST}"
+      port: "${PG_PORT:-5432}"
+      database: "${PG_DB}"
+      user: "${PG_USER}"
+      password: "${PG_PASSWORD}"
+      sslMode: "${PG_SSL_MODE:-disable}"
+
+steps:
+  - type: postgres
+    name: "PostgreSQL health check"
+    connectionRef: main
+    query: "select 1 as ok"
+    expect:
+      rowsMin: 1
