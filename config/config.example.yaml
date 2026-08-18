@@ -5,21 +5,19 @@ defaults:
 connections:
   postgres:
     main:
-      host: ${PG_HOST}
-      port: ${PG_PORT:-5432}
-      database: ${PG_DB}
-      user: ${PG_USER}
-      password: ${PG_PASSWORD}
-      sslMode: ${PG_SSL_MODE:-disable}
+      host: "${PG_HOST}"
+      port: 5432
+      database: "${PG_DB}"
+      user: "${PG_USER}"
+      password: "${PG_PASSWORD}"
+      sslMode: "${PG_SSL_MODE:-disable}"
 
   kafka:
     core:
-      brokers: ["${KAFKA_BROKERS}"]
+      brokers:
+        - "${KAFKA_BROKERS}"
       clientId: "${KAFKA_CLIENT_ID:-postdeploy-tests}"
       topicPrefix: "${KAFKA_TOPIC_PREFIX:-pd}"
-      ssl:
-        enabled: ${KAFKA_SSL_ENABLED:-false}
-        rejectUnauthorized: ${KAFKA_SSL_REJECT_UNAUTHORIZED:-true}
 
 steps:
   - type: postgres
