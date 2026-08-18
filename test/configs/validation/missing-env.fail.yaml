@@ -1,0 +1,6 @@
+steps:
+  - type: http
+    name: "missing env must fail at load time"
+    method: GET
+    url: "${THIS_ENV_DOES_NOT_EXIST}/__admin"
+    expect: { status: 200 }
