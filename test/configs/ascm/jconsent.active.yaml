@@ -1,0 +1,23 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+steps:
+  - type: http
+    name: "ASCM-2714 GET /jconsent active"
+    request:
+      method: GET
+      url: "${ASCM_CONSENT_BASE_URL}/jconsent"
+      params:
+        form_type: "${FORM_TYPE:-EFS}"
+      headers:
+        X-Call-ID: "${X_CALL_ID:-6505d82f-cb31-4fd8-b366-b5c562025dd1}"
+        X-Mdm-Id: "${X_MDM_ID:-1022021779}"
+        X-Initiator-Host: "${X_INITIATOR_HOST:-dsls-content-master-39-ln692}"
+        X-Initiator-Service: "${X_INITIATOR_SERVICE:-1522.ascm-database-in}"
+    expect:
+      status: 200
+      jsonPathExists:
+        - "$.jconsent"
+        - "$.jconsent.jform"
+        - "$.jconsent.jgroups"
