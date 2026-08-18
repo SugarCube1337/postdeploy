@@ -1,13 +1,12 @@
 import {loadConfig} from "./config/loadConfig";
 import {log} from "./core/logger";
 import {StepContext} from "./core/step";
-import {runSteps} from "./core/runner";
+import {runSteps, RunnableStep} from "./core/runner";
 import {HttpStep} from "./steps/httpStep";
 import {PostgresStep} from "./steps/postgresStep";
 import {KafkaRoundtripStep} from "./steps/kafkaStep";
 import {GroupStep} from "./steps/groupStep";
 import {AppConfig} from "./config/types";
-import {RunnableStep} from "./core/runner";
 import {SequenceStep} from "./steps/sequenceStep";
 import {AssertStep} from "./steps/assertStep";
 
@@ -46,13 +45,7 @@ function buildSteps(defs: any[]): RunnableStep[] {
             case "assert":
                 return {
                     saveAs,
-                    step: new AssertStep(
-                        d.name,
-                        d.exists,
-                        d.equals,
-                        d.contains,
-                        d.matches
-                    ),
+                    step: new AssertStep(d.name, d.exists, d.equals, d.contains, d.matches),
                 };
 
             default:
@@ -62,7 +55,7 @@ function buildSteps(defs: any[]): RunnableStep[] {
 }
 
 async function main() {
-    const configFile = process.env.CONFIG_FILE ?? "./config.yaml";
+    const configFile = process.env.CONFIG_FILE ?? "./config/config.example.yaml";
     const cfg = loadConfig(configFile) as AppConfig;
 
     const pgRegistry = toRegistry(cfg.connections?.postgres, cfg.postgres);
