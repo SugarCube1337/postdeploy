@@ -1,0 +1,57 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+connections:
+  postgres:
+    main:
+      host: postgres
+      port: 5432
+      database: postgres
+      user: postgres
+      password: postgres
+      sslMode: disable
+
+  kafka:
+    core:
+      brokers: ["kafka:9092"]
+      clientId: "postdeploy-tests"
+      topicPrefix: "pd"
+
+steps:
+  - type: http
+    name: "users-api health"
+    url: "http://users-api:8080/health"
+    expect:
+      status: 200
+
+  - type: group
+    name: "critical checks in parallel"
+    mode: parallel
+    steps:
+      - type: http
+        name: "billing-api health"
+        url: "http://billing-api:8080/health"
+        expect:
+          status: 200
+
+      - type: postgres
+        name: "postgres basic query"
+        connectionRef: main
+        query: "select 1 as ok"
+        expect:
+          rowsMin: 1
+
+  - type: kafka
+    name: "kafka roundtrip"
+    connectionRef: core
+    topic: "postdeploy-roundtrip"
+    message:
+      key: "ping"
+      value: '{"type":"ping"}'
+    expect:
+      consume:
+        groupId: "pd-consumer"
+        timeoutMs: 5000
+        match:
+          key: "ping"
