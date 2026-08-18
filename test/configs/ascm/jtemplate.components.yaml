@@ -1,0 +1,22 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+steps:
+  - type: http
+    name: "ASCM-2715 GET /jtemplate"
+    request:
+      method: GET
+      url: "${ASCM_CONSENT_BASE_URL}/jtemplate"
+      params:
+        consent_type: "${CONSENT_TYPE}"
+        consent_version: "${CONSENT_VERSION}"
+      headers:
+        X-Call-ID: "${X_CALL_ID:-6505d82f-cb31-4fd8-b366-b5c562025dd1}"
+        X-Mdm-Id: "${X_MDM_ID:-1022021779}"
+        X-Initiator-Host: "${X_INITIATOR_HOST:-dsls-content-master-39-ln692}"
+        X-Initiator-Service: "${X_INITIATOR_SERVICE:-1522.ascm-database-in}"
+    expect:
+      status: 200
+      jsonPathExists:
+        - "$.jtemplate"
