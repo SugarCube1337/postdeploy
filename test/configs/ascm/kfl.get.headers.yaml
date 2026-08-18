@@ -1,0 +1,15 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+steps:
+  - type: http
+    name: "ASCM-2716 KFL GET contract"
+    request:
+      method: GET
+      url: "${EPA_INTEGRATION_BASE_URL}/api/rb/frsvsc/cspc/v1/get"
+      headers:
+        X-Initiator-Host: "${KFL_INITIATOR_HOST:-1522.ascm-consent-s-rest-v1}"
+        X-Initiator-Service: "${KFL_INITIATOR_SERVICE:-1522.ascm-database-in}"
+    expect:
+      status: "${KFL_GET_EXPECTED_STATUS:-200}"
