@@ -20,3 +20,17 @@ steps:
       status: 200
       jsonPathExists:
         - "$.jtemplate"
+        - "$.jtemplate[0].number_in_group"
+        - "$.jtemplate[0].ext_consent_id"
+        - "$.jtemplate[0].consent_type"
+        - "$.jtemplate[0].consent_version"
+        - "$.jtemplate[0].is_active_date"
+        - "$.jtemplate[0].short_title"
+        - "$.jtemplate[0].text"
+        - "$.jtemplate[0].footnotes[0].index"
+        - "$.jtemplate[0].footnotes[0].text"
+        - "$.jtemplate[0].options[0].index"
+        - "$.jtemplate[0].options[0].title"
+        - "$.jtemplate[0].options[0].options[0].index"
+        - "$.jtemplate[0].options[0].options[0].text"
+        - "$.jtemplate[0].options[0].options[0].is_positive"
