@@ -53,7 +53,6 @@ export class HttpStep implements Step {
             };
 
             const resp = await axios.request(config);
-
             const errors: string[] = [];
 
             if (resolved.expect?.status !== undefined && resp.status !== resolved.expect.status) {
@@ -63,9 +62,7 @@ export class HttpStep implements Step {
             if (resolved.expect?.bodyContains !== undefined) {
                 const bodyText = toBodyText(resp.data);
                 if (!bodyText.includes(resolved.expect.bodyContains)) {
-                    errors.push(
-                        `Response body does not contain "${resolved.expect.bodyContains}"`
-                    );
+                    errors.push(`Response body does not contain "${resolved.expect.bodyContains}"`);
                 }
             }
 
@@ -111,25 +108,49 @@ export class HttpStep implements Step {
     }
 }
 
-function getBySimpleJsonPath(obj: any, path: string): any {
+function getBySimpleJsonPath(obj: unknown, path: string): unknown {
     if (!path.startsWith("$.")) {
-        throw new Error(`Unsupported jsonPath: ${path}. Use $.a.b.c`);
+        throw new Error(`Unsupported jsonPath: ${path}. Use $.a.b[0].c`);
     }
 
-    const keys = path.slice(2).split(".");
-    let cur = obj;
+    const tokens = tokenizeJsonPath(path.slice(2), path);
+    let cur: any = obj;
 
-    for (const k of keys) {
-        cur = cur?.[k];
+    for (const token of tokens) {
+        cur = cur?.[token as any];
     }
 
     return cur;
 }
 
-function toBodyText(value: unknown): string {
-    if (typeof value === "string") {
-        return value;
+function tokenizeJsonPath(raw: string, fullPath: string): Array<string | number> {
+    const tokens: Array<string | number> = [];
+    const parts = raw.split(".");
+
+    for (const part of parts) {
+        if (!part) {
+            throw new Error(`Unsupported jsonPath: ${fullPath}`);
+        }
+
+        const propertyMatch = part.match(/^([^\[]+)/);
+        if (propertyMatch) tokens.push(propertyMatch[1]);
+
+        const indexes = [...part.matchAll(/\[(\d+)\]/g)];
+        const reconstructed = `${propertyMatch?.[1] ?? ""}${indexes.map((m) => `[${m[1]}]`).join("")}`;
+        if (reconstructed !== part) {
+            throw new Error(`Unsupported jsonPath: ${fullPath}. Use $.a.b[0].c`);
+        }
+
+        for (const match of indexes) {
+            tokens.push(Number(match[1]));
+        }
     }
+
+    return tokens;
+}
+
+function toBodyText(value: unknown): string {
+    if (typeof value === "string") return value;
 
     try {
         return JSON.stringify(value);
