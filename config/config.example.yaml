@@ -1,0 +1,50 @@
+defaults:
+  timeoutMs: 8000
+  retries: 1
+
+connections:
+  postgres:
+    main:
+      host: ${PG_HOST}
+      port: ${PG_PORT:-5432}
+      database: ${PG_DB}
+      user: ${PG_USER}
+      password: ${PG_PASSWORD}
+      sslMode: ${PG_SSL_MODE:-disable}
+
+  kafka:
+    core:
+      brokers: ["${KAFKA_BROKERS}"]
+      clientId: "${KAFKA_CLIENT_ID:-postdeploy-tests}"
+      topicPrefix: "${KAFKA_TOPIC_PREFIX:-pd}"
+      ssl:
+        enabled: ${KAFKA_SSL_ENABLED:-false}
+        rejectUnauthorized: ${KAFKA_SSL_REJECT_UNAUTHORIZED:-true}
+
+steps:
+  - type: postgres
+    name: "postgres ping"
+    connectionRef: main
+    query: "select 1"
+    expect:
+      rowsMin: 1
+
+  - type: kafka
+    name: "kafka roundtrip"
+    connectionRef: core
+    topic: "postdeploy-roundtrip"
+    message:
+      key: "ping"
+      value: '{"type":"ping"}'
+    expect:
+      consume:
+        groupId: "pd-consumer"
+        timeoutMs: 5000
+        match:
+          key: "ping"
+
+  - type: http
+    name: "users-api health"
+    url: "${USERS_BASE_URL}/health"
+    expect:
+      status: 200
