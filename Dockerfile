@@ -4,22 +4,19 @@ FROM ${IMG} AS build
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci --include=dev
+RUN npm install --include=dev
 
 COPY tsconfig.json ./
+COPY webpack.config.js ./
 COPY src ./src
 
-RUN npm run build
-
+RUN npm run build:webpack
 
 FROM ${IMG} AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV CONFIG_FILE=/etc/postdeploy/config.yaml
-
-#COPY package*.json ./
-#RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 
