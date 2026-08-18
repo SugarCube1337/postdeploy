@@ -1,31 +1,27 @@
-# зависимости и сборка
 node_modules
 dist
-
-# git
+build
 .git
 .gitignore
 
-# логи
+.env
+.env.*
+config/config.local.yaml
+config/config.stage.yaml
+config/config.*.local.yaml
+
+logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
-*.log
-logs/
 
-# IDE
 .vscode
 .idea
-
-# локальные env и конфиги
-.env
-.env.*
-config.local.yaml
-config.stage.yaml
-
-# wiremock данные (не нужны в образе)
-wiremock
-
-# временные файлы
 .DS_Store
 Thumbs.db
+
+# Test infrastructure is not part of the production image
+test
+compose.yaml
+README.md
