@@ -1,0 +1,25 @@
+defaults:
+  timeoutMs: 8000
+  retries: 0
+
+connections:
+  kafka:
+    ascm-dev:
+      brokers: ["${ASCM_DEV_KAFKA_BROKERS}"]
+      clientId: "${ASCM_DEV_KAFKA_CLIENT_ID:-postdeploy-tests-ascm-dev}"
+      topicPrefix: "${ASCM_DEV_KAFKA_TOPIC_PREFIX:-}"
+
+steps:
+  - type: kafka
+    name: "ASCM DEV Kafka roundtrip"
+    connectionRef: ascm-dev
+    topic: "${ASCM_DEV_KAFKA_SMOKE_TOPIC}"
+    message:
+      key: "postdeploy-smoke"
+      value: '{"type":"postdeploy-smoke"}'
+    expect:
+      consume:
+        groupId: "${ASCM_DEV_KAFKA_CONSUMER_GROUP:-postdeploy-smoke}"
+        timeoutMs: 5000
+        match:
+          key: "postdeploy-smoke"
