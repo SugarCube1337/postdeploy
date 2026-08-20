@@ -1,41 +1,51 @@
 export type PostgresSslMode = "disable" | "require" | "verify-ca" | "verify-full";
 
 export type PostgresConnectionConfig = {
-    host: string;
+    // Stand format: JDBC/PostgreSQL URL + credentials.
+    url?: string;
+
+    // Local/legacy format.
+    host?: string;
     port?: number;
-    database: string;
+    database?: string;
 
     user: string;
     password: string;
 
-    // опционально (для контуров с TLS)
     sslMode?: PostgresSslMode;
-
-    // опционально: CA файл, если verify-* (обычно приходит через Secret + volume)
     caFile?: string;
 };
-
 
 export type KafkaSslConfig = {
     enabled: boolean;
 
-    // пути к PEM-файлам (обычно из Secret volume)
-    caFile?: string;     // CA bundle (может быть один файл)
-    certFile?: string;   // client cert
-    keyFile?: string;    // client key
+    // PEM format.
+    caFile?: string;
+    certFile?: string;
+    keyFile?: string;
 
-    // по умолчанию true в проде
+    // Stand format. KafkaJS/Node supports PKCS#12/PFX keystore and PEM CA truststore.
+    keystoreLocation?: string;
+    keystorePassword?: string;
+    truststoreLocation?: string;
+    keyPassword?: string;
+
     rejectUnauthorized?: boolean;
 };
 
 export type KafkaConnectionConfig = {
-    brokers: string[];
+    // Stand format: comma-separated bootstrap servers.
+    bootstrapAddress?: string;
+
+    // Local/legacy format.
+    brokers?: string[];
+
     clientId: string;
     topicPrefix?: string;
+    topics?: string[];
 
     ssl?: KafkaSslConfig;
 };
-
 
 export type ConnectionsConfig = {
     postgres?: Record<string, PostgresConnectionConfig>;
@@ -44,11 +54,9 @@ export type ConnectionsConfig = {
 
 export type AppConfig = {
     defaults?: { timeoutMs?: number; retries?: number };
-
-    // NEW
     connections?: ConnectionsConfig;
 
-    // LEGACY (оставляем на время миграции)
+    // LEGACY
     kafka?: KafkaConnectionConfig;
     postgres?: PostgresConnectionConfig;
 
