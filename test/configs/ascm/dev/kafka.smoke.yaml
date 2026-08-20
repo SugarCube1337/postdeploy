@@ -5,9 +5,17 @@ defaults:
 connections:
   kafka:
     ascm-dev:
-      brokers: ["${ASCM_DEV_KAFKA_BROKERS}"]
+      bootstrapAddress: "${ASCM_DEV_KAFKA_BOOTSTRAP_ADDRESS}"
       clientId: "${ASCM_DEV_KAFKA_CLIENT_ID:-postdeploy-tests-ascm-dev}"
-      topicPrefix: "${ASCM_DEV_KAFKA_TOPIC_PREFIX:-}"
+      topics:
+        - "${ASCM_DEV_KAFKA_SMOKE_TOPIC}"
+      ssl:
+        enabled: true
+        keystoreLocation: "${ASCM_DEV_KAFKA_KEYSTORE_LOCATION}"
+        keystorePassword: "${ASCM_DEV_KAFKA_KEYSTORE_PASSWORD}"
+        truststoreLocation: "${ASCM_DEV_KAFKA_TRUSTSTORE_LOCATION}"
+        keyPassword: "${ASCM_DEV_KAFKA_KEY_PASSWORD}"
+        rejectUnauthorized: true
 
 steps:
   - type: kafka
