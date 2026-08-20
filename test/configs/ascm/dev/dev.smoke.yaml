@@ -5,17 +5,24 @@ defaults:
 connections:
   postgres:
     ascm-dev:
-      host: "${ASCM_DEV_PG_HOST}"
-      database: "${ASCM_DEV_PG_DB}"
+      url: "${ASCM_DEV_PG_URL}"
       user: "${ASCM_DEV_PG_USER}"
       password: "${ASCM_DEV_PG_PASSWORD}"
       sslMode: "${ASCM_DEV_PG_SSL_MODE:-disable}"
 
   kafka:
     ascm-dev:
-      brokers: ["${ASCM_DEV_KAFKA_BROKERS}"]
+      bootstrapAddress: "${ASCM_DEV_KAFKA_BOOTSTRAP_ADDRESS}"
       clientId: "${ASCM_DEV_KAFKA_CLIENT_ID:-postdeploy-tests-ascm-dev}"
-      topicPrefix: "${ASCM_DEV_KAFKA_TOPIC_PREFIX:-}"
+      topics:
+        - "${ASCM_DEV_KAFKA_SMOKE_TOPIC}"
+      ssl:
+        enabled: true
+        keystoreLocation: "${ASCM_DEV_KAFKA_KEYSTORE_LOCATION}"
+        keystorePassword: "${ASCM_DEV_KAFKA_KEYSTORE_PASSWORD}"
+        truststoreLocation: "${ASCM_DEV_KAFKA_TRUSTSTORE_LOCATION}"
+        keyPassword: "${ASCM_DEV_KAFKA_KEY_PASSWORD}"
+        rejectUnauthorized: true
 
 steps:
   - type: postgres
