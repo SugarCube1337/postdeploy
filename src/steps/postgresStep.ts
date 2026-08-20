@@ -13,9 +13,7 @@ function buildPgSsl(cfg: {
     const rejectUnauthorized = mode === "verify-ca" || mode === "verify-full";
     const ca = cfg.caFile ? fs.readFileSync(cfg.caFile, "utf8") : undefined;
 
-    return ca
-        ? { rejectUnauthorized, ca }
-        : { rejectUnauthorized };
+    return ca ? { rejectUnauthorized, ca } : { rejectUnauthorized };
 }
 
 export class PostgresStep implements Step {
@@ -29,17 +27,21 @@ export class PostgresStep implements Step {
     async run(ctx: StepContext): Promise<StepResult> {
         const t0 = Date.now();
         const timeoutMs = ctx.defaults.timeoutMs;
-
         const ref = this.connectionRef ?? "default";
         const c = ctx.postgresConnections[ref];
+
         if (!c) {
             return { status: "FAIL", durationMs: 0, error: `Postgres connection missing (ref="${ref}")` };
         }
 
         const client = new Client({
-            host: c.host,
-            port: c.port ?? 5432,
-            database: c.database,
+            ...(c.url
+                ? { connectionString: c.url }
+                : {
+                      host: c.host,
+                      port: c.port ?? 5432,
+                      database: c.database,
+                  }),
             user: c.user,
             password: c.password,
             ssl: buildPgSsl({ sslMode: c.sslMode, caFile: c.caFile }),
@@ -51,6 +53,7 @@ export class PostgresStep implements Step {
         try {
             ctx.log("PG connect", {
                 ref,
+                mode: c.url ? "url" : "host",
                 host: c.host,
                 port: c.port ?? 5432,
                 db: c.database,
