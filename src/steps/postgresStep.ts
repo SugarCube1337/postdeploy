@@ -16,6 +16,10 @@ function buildPgSsl(cfg: {
     return ca ? { rejectUnauthorized, ca } : { rejectUnauthorized };
 }
 
+function normalizeConnectionString(value: string): string {
+    return value.startsWith("jdbc:") ? value.slice(5) : value;
+}
+
 export class PostgresStep implements Step {
     constructor(
         public name: string,
@@ -36,7 +40,7 @@ export class PostgresStep implements Step {
 
         const client = new Client({
             ...(c.url
-                ? { connectionString: c.url }
+                ? { connectionString: normalizeConnectionString(c.url) }
                 : {
                       host: c.host,
                       port: c.port ?? 5432,
