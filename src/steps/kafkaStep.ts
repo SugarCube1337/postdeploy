@@ -1,51 +1,60 @@
 import fs from "fs";
 import { Kafka, KafkaConfig } from "kafkajs";
 import { Step, StepContext, StepResult } from "../core/step";
+import { KafkaConnectionConfig } from "../config/types";
 
 function readPem(path?: string): string | undefined {
     if (!path || !path.trim()) return undefined;
     return fs.readFileSync(path, "utf8");
 }
 
+function readBinary(path?: string): Buffer | undefined {
+    if (!path || !path.trim()) return undefined;
+    return fs.readFileSync(path);
+}
 
-function buildKafkaConfig(
-    cfg: {
-        clientId: string;
-        brokers: string[];
-        ssl?: {
-            enabled: boolean;
-            caFile?: string;
-            certFile?: string;
-            keyFile?: string;
-            rejectUnauthorized?: boolean;
-        };
+function resolveBrokers(cfg: KafkaConnectionConfig): string[] {
+    if (cfg.brokers?.length) return cfg.brokers;
+    if (cfg.bootstrapAddress?.trim()) {
+        return cfg.bootstrapAddress
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean);
     }
-): KafkaConfig {
+    return [];
+}
+
+function buildKafkaConfig(cfg: KafkaConnectionConfig): KafkaConfig {
+    const brokers = resolveBrokers(cfg);
     const base: KafkaConfig = {
         clientId: cfg.clientId,
-        brokers: cfg.brokers,
+        brokers,
     };
 
     const ssl = cfg.ssl;
     if (!ssl || !ssl.enabled) return base;
 
-    const ca = readPem(ssl.caFile);
+    const ca = readPem(ssl.truststoreLocation ?? ssl.caFile);
     const cert = readPem(ssl.certFile);
     const key = readPem(ssl.keyFile);
+    const pfx = readBinary(ssl.keystoreLocation);
 
-    if (ssl.enabled) {
-        if (!ssl.caFile && !ssl.certFile && !ssl.keyFile) {
-            throw new Error("Kafka SSL enabled but no caFile/certFile/keyFile provided");
-        }
+    if (!ca && !cert && !key && !pfx) {
+        throw new Error(
+            "Kafka SSL enabled but no truststore/keystore or PEM certificate files were provided"
+        );
     }
 
     return {
         ...base,
         ssl: {
-            // kafkajs ждёт массив CA
             ...(ca ? { ca: [ca] } : {}),
             ...(cert ? { cert } : {}),
             ...(key ? { key } : {}),
+            ...(pfx ? { pfx } : {}),
+            ...((ssl.keyPassword || ssl.keystorePassword)
+                ? { passphrase: ssl.keyPassword ?? ssl.keystorePassword }
+                : {}),
             rejectUnauthorized: ssl.rejectUnauthorized ?? true,
         },
     };
@@ -62,24 +71,23 @@ export class KafkaRoundtripStep implements Step {
 
     async run(ctx: StepContext): Promise<StepResult> {
         const t0 = Date.now();
-
         const ref = this.connectionRef ?? "default";
         const cfg = ctx.kafkaConnections[ref];
-        if (!cfg?.brokers?.length) {
+        const brokers = cfg ? resolveBrokers(cfg) : [];
+
+        if (!cfg || brokers.length === 0) {
             return { status: "FAIL", durationMs: 0, error: `Kafka connection missing (ref="${ref}")` };
         }
 
         const kafka = new Kafka(buildKafkaConfig(cfg));
-
         const producer = kafka.producer();
         const consumer = kafka.consumer({ groupId: this.expect.consume.groupId });
-
         const fullTopic = cfg.topicPrefix ? `${cfg.topicPrefix}.${this.topic}` : this.topic;
 
         let timer: NodeJS.Timeout | undefined;
 
         try {
-            ctx.log("Kafka connect producer/consumer", { topic: fullTopic, ref });
+            ctx.log("Kafka connect producer/consumer", { topic: fullTopic, ref, brokers });
 
             await producer.connect();
             await consumer.connect();
