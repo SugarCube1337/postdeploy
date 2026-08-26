@@ -16,10 +16,6 @@ function buildPgSsl(cfg: {
     return ca ? { rejectUnauthorized, ca } : { rejectUnauthorized };
 }
 
-function normalizeConnectionString(value: string): string {
-    return value.startsWith("jdbc:") ? value.slice(5) : value;
-}
-
 export class PostgresStep implements Step {
     constructor(
         public name: string,
@@ -39,13 +35,9 @@ export class PostgresStep implements Step {
         }
 
         const client = new Client({
-            ...(c.url
-                ? { connectionString: normalizeConnectionString(c.url) }
-                : {
-                      host: c.host,
-                      port: c.port ?? 5432,
-                      database: c.database,
-                  }),
+            host: c.host,
+            port: c.port ?? 5432,
+            database: c.database,
             user: c.user,
             password: c.password,
             ssl: buildPgSsl({ sslMode: c.sslMode, caFile: c.caFile }),
@@ -61,8 +53,10 @@ export class PostgresStep implements Step {
                 host: c.host,
                 port: c.port ?? 5432,
                 db: c.database,
+                user: c.user,
                 timeoutMs,
             });
+
             await client.connect();
 
             ctx.log("PG query", { ref, timeoutMs });
@@ -79,7 +73,18 @@ export class PostgresStep implements Step {
                 error: ok ? undefined : `Expected at least ${rowsMin} rows`,
             };
         } catch (e: any) {
-            return { status: "FAIL", durationMs: Date.now() - t0, error: e?.message ?? String(e) };
+            ctx.log("PG error", {
+                ref,
+                code: e?.code,
+                message: e?.message,
+                detail: e?.detail,
+            });
+
+            return {
+                status: "FAIL",
+                durationMs: Date.now() - t0,
+                error: e?.message ?? String(e),
+            };
         } finally {
             await client.end().catch(() => undefined);
         }
