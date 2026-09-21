@@ -1,26 +1,192 @@
 import fs from "fs";
 import { Kafka, KafkaConfig } from "kafkajs";
+import { KafkaConnectionConfig, KafkaSslConfig } from "../config/types";
 import { Step, StepContext, StepResult } from "../core/step";
-import { KafkaConnectionConfig } from "../config/types";
+
+type KafkaTlsConfig = Exclude<NonNullable<KafkaConfig["ssl"]>, boolean>;
+type JksPemEntry = {
+    cert?: string;
+    key?: string;
+    ca?: string;
+};
+
+const jks = require("jks-js") as {
+    toPem(
+        keystore: Buffer,
+        keystorePassword: string,
+        pemPassword?: string
+    ): Record<string, JksPemEntry>;
+};
 
 function readPem(path?: string): string | undefined {
     if (!path || !path.trim()) return undefined;
     return fs.readFileSync(path, "utf8");
 }
 
-function readBinary(path?: string): Buffer | undefined {
-    if (!path || !path.trim()) return undefined;
+function readBinary(path: string): Buffer {
     return fs.readFileSync(path);
+}
+
+function isJks(data: Buffer): boolean {
+    return data.length >= 4 && data.readUInt32BE(0) === 0xfeedfeed;
+}
+
+function isPem(data: Buffer): boolean {
+    return data
+        .subarray(0, Math.min(data.length, 256))
+        .toString("utf8")
+        .includes("-----BEGIN");
+}
+
+function parseJks(
+    data: Buffer,
+    path: string,
+    storePassword: string | undefined,
+    keyPassword?: string
+): Record<string, JksPemEntry> {
+    if (!storePassword?.trim()) {
+        throw new Error(`Kafka JKS store "${path}" requires a password`);
+    }
+
+    try {
+        return jks.toPem(data, storePassword, keyPassword ?? storePassword);
+    } catch (e: any) {
+        throw new Error(
+            `Failed to read Kafka JKS store "${path}": ${e?.message ?? String(e)}`
+        );
+    }
+}
+
+function loadTruststore(
+    path: string,
+    password: string | undefined
+): string[] {
+    const data = readBinary(path);
+
+    if (isJks(data)) {
+        const entries = parseJks(data, path, password);
+        const ca = Object.values(entries)
+            .map((entry) => entry.ca)
+            .filter((value): value is string => Boolean(value));
+
+        if (ca.length === 0) {
+            throw new Error(
+                `Kafka truststore "${path}" contains no trusted CA certificates`
+            );
+        }
+
+        return ca;
+    }
+
+    if (isPem(data)) {
+        return [data.toString("utf8")];
+    }
+
+    throw new Error(
+        `Unsupported Kafka truststore format at "${path}". Expected JKS or PEM CA bundle`
+    );
+}
+
+function applyClientKeystore(
+    tls: KafkaTlsConfig,
+    path: string,
+    storePassword: string | undefined,
+    keyPassword: string | undefined
+): void {
+    const data = readBinary(path);
+
+    if (isJks(data)) {
+        const entries = parseJks(data, path, storePassword, keyPassword);
+        const clientEntry = Object.values(entries).find(
+            (entry) => Boolean(entry.cert) && Boolean(entry.key)
+        );
+
+        if (!clientEntry?.cert || !clientEntry.key) {
+            throw new Error(
+                `Kafka keystore "${path}" contains no private-key certificate entry`
+            );
+        }
+
+        tls.cert = clientEntry.cert;
+        tls.key = clientEntry.key;
+        return;
+    }
+
+    // Non-JKS keystores are passed to Node TLS as PKCS#12/PFX.
+    tls.pfx = data;
+    const passphrase = storePassword ?? keyPassword;
+    if (passphrase?.trim()) {
+        tls.passphrase = passphrase;
+    }
+}
+
+function buildKafkaSslConfig(ssl: KafkaSslConfig): KafkaTlsConfig {
+    const tls: KafkaTlsConfig = {
+        rejectUnauthorized: ssl.rejectUnauthorized ?? true,
+    };
+
+    let hasMaterial = false;
+
+    if (ssl.truststoreLocation?.trim()) {
+        tls.ca = loadTruststore(
+            ssl.truststoreLocation,
+            ssl.truststorePassword
+        );
+        hasMaterial = true;
+    } else {
+        const ca = readPem(ssl.caFile);
+        if (ca) {
+            tls.ca = [ca];
+            hasMaterial = true;
+        }
+    }
+
+    if (ssl.keystoreLocation?.trim()) {
+        applyClientKeystore(
+            tls,
+            ssl.keystoreLocation,
+            ssl.keystorePassword,
+            ssl.keyPassword
+        );
+        hasMaterial = true;
+    } else {
+        const cert = readPem(ssl.certFile);
+        const key = readPem(ssl.keyFile);
+
+        if (cert) {
+            tls.cert = cert;
+            hasMaterial = true;
+        }
+
+        if (key) {
+            tls.key = key;
+            hasMaterial = true;
+        }
+
+        if (ssl.keyPassword?.trim()) {
+            tls.passphrase = ssl.keyPassword;
+        }
+    }
+
+    if (!hasMaterial) {
+        throw new Error(
+            "Kafka SSL enabled but no truststore/keystore or PEM certificate files were provided"
+        );
+    }
+
+    return tls;
 }
 
 function resolveBrokers(cfg: KafkaConnectionConfig): string[] {
     if (cfg.brokers?.length) return cfg.brokers;
+
     if (cfg.bootstrapAddress?.trim()) {
         return cfg.bootstrapAddress
             .split(",")
             .map((item) => item.trim())
             .filter(Boolean);
     }
+
     return [];
 }
 
@@ -31,32 +197,13 @@ function buildKafkaConfig(cfg: KafkaConnectionConfig): KafkaConfig {
         brokers,
     };
 
-    const ssl = cfg.ssl;
-    if (!ssl || !ssl.enabled) return base;
-
-    const ca = readPem(ssl.truststoreLocation ?? ssl.caFile);
-    const cert = readPem(ssl.certFile);
-    const key = readPem(ssl.keyFile);
-    const pfx = readBinary(ssl.keystoreLocation);
-
-    if (!ca && !cert && !key && !pfx) {
-        throw new Error(
-            "Kafka SSL enabled but no truststore/keystore or PEM certificate files were provided"
-        );
+    if (!cfg.ssl || !cfg.ssl.enabled) {
+        return base;
     }
 
     return {
         ...base,
-        ssl: {
-            ...(ca ? { ca: [ca] } : {}),
-            ...(cert ? { cert } : {}),
-            ...(key ? { key } : {}),
-            ...(pfx ? { pfx } : {}),
-            ...((ssl.keyPassword || ssl.keystorePassword)
-                ? { passphrase: ssl.keyPassword ?? ssl.keystorePassword }
-                : {}),
-            rejectUnauthorized: ssl.rejectUnauthorized ?? true,
-        },
+        ssl: buildKafkaSslConfig(cfg.ssl),
     };
 }
 
@@ -76,10 +223,24 @@ export class KafkaRoundtripStep implements Step {
         const brokers = cfg ? resolveBrokers(cfg) : [];
 
         if (!cfg || brokers.length === 0) {
-            return { status: "FAIL", durationMs: 0, error: `Kafka connection missing (ref="${ref}")` };
+            return {
+                status: "FAIL",
+                durationMs: 0,
+                error: `Kafka connection missing (ref="${ref}")`,
+            };
         }
 
-        const kafka = new Kafka(buildKafkaConfig(cfg));
+        let kafka: Kafka;
+        try {
+            kafka = new Kafka(buildKafkaConfig(cfg));
+        } catch (e: any) {
+            return {
+                status: "FAIL",
+                durationMs: Date.now() - t0,
+                error: e?.message ?? String(e),
+            };
+        }
+
         const producer = kafka.producer();
         const consumer = kafka.consumer({ groupId: this.expect.consume.groupId });
         const fullTopic = cfg.topicPrefix ? `${cfg.topicPrefix}.${this.topic}` : this.topic;
@@ -119,7 +280,11 @@ export class KafkaRoundtripStep implements Step {
                 details: { topic: fullTopic, ref },
             };
         } catch (e: any) {
-            return { status: "FAIL", durationMs: Date.now() - t0, error: e?.message ?? String(e) };
+            return {
+                status: "FAIL",
+                durationMs: Date.now() - t0,
+                error: e?.message ?? String(e),
+            };
         } finally {
             if (timer) clearTimeout(timer);
             await consumer.disconnect().catch(() => undefined);
