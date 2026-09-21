@@ -116,6 +116,12 @@ function validateStandConnections(value: unknown): void {
                 );
             }
 
+            if (ssl.truststorePassword !== undefined && !isNonEmptyString(ssl.truststoreLocation)) {
+                throw new Error(
+                    `connections.kafka.${name}.ssl.truststoreLocation is required when truststorePassword is set`
+                );
+            }
+
             if (ssl.keyPassword !== undefined && !isNonEmptyString(ssl.keystoreLocation) && !isNonEmptyString(ssl.keyFile)) {
                 throw new Error(
                     `connections.kafka.${name}.ssl: keyPassword requires keystoreLocation or keyFile`
