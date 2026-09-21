@@ -120,14 +120,31 @@ function validateKafkaConnection(
     const obj = assertObject(value, path, errors);
     if (!obj) return;
 
-    if (!Array.isArray(obj.brokers) || obj.brokers.length === 0) {
-        pushError(errors, `${path}.brokers`, "must be a non-empty array of strings");
-    } else {
-        obj.brokers.forEach((broker, i) => {
-            if (!isNonEmptyString(broker)) {
-                pushError(errors, `${path}.brokers[${i}]`, "must be a non-empty string");
-            }
-        });
+    const hasBootstrapAddress = isNonEmptyString(obj.bootstrapAddress);
+    const hasBrokers = Array.isArray(obj.brokers) && obj.brokers.length > 0;
+
+    if (!hasBootstrapAddress && !hasBrokers) {
+        pushError(
+            errors,
+            path,
+            "must define bootstrapAddress or a non-empty brokers array"
+        );
+    }
+
+    if (obj.bootstrapAddress !== undefined && !isNonEmptyString(obj.bootstrapAddress)) {
+        pushError(errors, `${path}.bootstrapAddress`, "must be a non-empty string");
+    }
+
+    if (obj.brokers !== undefined) {
+        if (!Array.isArray(obj.brokers) || obj.brokers.length === 0) {
+            pushError(errors, `${path}.brokers`, "must be a non-empty array of strings");
+        } else {
+            obj.brokers.forEach((broker, i) => {
+                if (!isNonEmptyString(broker)) {
+                    pushError(errors, `${path}.brokers[${i}]`, "must be a non-empty string");
+                }
+            });
+        }
     }
 
     if (!isNonEmptyString(obj.clientId)) {
@@ -138,6 +155,18 @@ function validateKafkaConnection(
         pushError(errors, `${path}.topicPrefix`, "must be a non-empty string");
     }
 
+    if (obj.topics !== undefined) {
+        if (!Array.isArray(obj.topics) || obj.topics.length === 0) {
+            pushError(errors, `${path}.topics`, "must be a non-empty array of strings");
+        } else {
+            obj.topics.forEach((topic, i) => {
+                if (!isNonEmptyString(topic)) {
+                    pushError(errors, `${path}.topics[${i}]`, "must be a non-empty string");
+                }
+            });
+        }
+    }
+
     if (obj.ssl !== undefined) {
         const ssl = assertObject(obj.ssl, `${path}.ssl`, errors);
         if (ssl) {
@@ -145,16 +174,21 @@ function validateKafkaConnection(
                 pushError(errors, `${path}.ssl.enabled`, "must be a boolean");
             }
 
-            if (ssl.caFile !== undefined && !isNonEmptyString(ssl.caFile)) {
-                pushError(errors, `${path}.ssl.caFile`, "must be a non-empty string");
-            }
+            const stringFields = [
+                "caFile",
+                "certFile",
+                "keyFile",
+                "keystoreLocation",
+                "keystorePassword",
+                "truststoreLocation",
+                "truststorePassword",
+                "keyPassword",
+            ];
 
-            if (ssl.certFile !== undefined && !isNonEmptyString(ssl.certFile)) {
-                pushError(errors, `${path}.ssl.certFile`, "must be a non-empty string");
-            }
-
-            if (ssl.keyFile !== undefined && !isNonEmptyString(ssl.keyFile)) {
-                pushError(errors, `${path}.ssl.keyFile`, "must be a non-empty string");
+            for (const field of stringFields) {
+                if (ssl[field] !== undefined && !isNonEmptyString(ssl[field])) {
+                    pushError(errors, `${path}.ssl.${field}`, "must be a non-empty string");
+                }
             }
 
             if (
@@ -162,6 +196,40 @@ function validateKafkaConnection(
                 typeof ssl.rejectUnauthorized !== "boolean"
             ) {
                 pushError(errors, `${path}.ssl.rejectUnauthorized`, "must be a boolean");
+            }
+
+            if (
+                ssl.keystorePassword !== undefined &&
+                !isNonEmptyString(ssl.keystoreLocation)
+            ) {
+                pushError(
+                    errors,
+                    `${path}.ssl.keystoreLocation`,
+                    "is required when keystorePassword is set"
+                );
+            }
+
+            if (
+                ssl.truststorePassword !== undefined &&
+                !isNonEmptyString(ssl.truststoreLocation)
+            ) {
+                pushError(
+                    errors,
+                    `${path}.ssl.truststoreLocation`,
+                    "is required when truststorePassword is set"
+                );
+            }
+
+            if (
+                ssl.keyPassword !== undefined &&
+                !isNonEmptyString(ssl.keystoreLocation) &&
+                !isNonEmptyString(ssl.keyFile)
+            ) {
+                pushError(
+                    errors,
+                    `${path}.ssl`,
+                    "keyPassword requires keystoreLocation or keyFile"
+                );
             }
         }
     }
