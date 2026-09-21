@@ -11,7 +11,8 @@
     "axios": "^1.7.0",
     "js-yaml": "^4.1.0",
     "kafkajs": "^2.2.4",
-    "pg": "^8.20.0"
+    "pg": "^8.20.0",
+    "jks-js": "^1.1.7"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
