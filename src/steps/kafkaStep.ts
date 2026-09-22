@@ -2,6 +2,7 @@ import fs from "fs";
 import { Kafka, KafkaConfig } from "kafkajs";
 import { KafkaConnectionConfig, KafkaSslConfig } from "../config/types";
 import { Step, StepContext, StepResult } from "../core/step";
+import forge from "node-forge";
 
 type KafkaTlsConfig = Exclude<NonNullable<KafkaConfig["ssl"]>, boolean>;
 type JksPemEntry = {
@@ -33,9 +34,57 @@ function isJks(data: Buffer): boolean {
 
 function isPem(data: Buffer): boolean {
     return data
-        .subarray(0, Math.min(data.length, 256))
+        .subarray(0, Math.min(data.length, 4096))
         .toString("utf8")
         .includes("-----BEGIN");
+}
+
+function isPkcs12(data: Buffer): boolean {
+    // PKCS#12 is an ASN.1 DER container. It does not have a fixed magic
+    // header like JKS; attempt ASN.1 decoding instead of guessing by bytes.
+    try {
+        forge.asn1.fromDer(forge.util.createBuffer(data.toString("binary")), true);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function loadPkcs12Certificates(
+    data: Buffer,
+    path: string,
+    password: string | undefined
+): string[] {
+    if (password === undefined) {
+        throw new Error(
+            `Kafka PKCS#12 truststore "${path}" requires a password`
+        );
+    }
+
+    try {
+        const der = forge.util.createBuffer(data.toString("binary"));
+        const asn1 = forge.asn1.fromDer(der, true);
+        const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
+        const certificates: string[] = [];
+
+        for (const safeContents of p12.safeContents) {
+            for (const safeBag of safeContents.safeBags) {
+                if (safeBag.type === forge.pki.oids.certBag && safeBag.cert) {
+                    certificates.push(forge.pki.certificateToPem(safeBag.cert));
+                }
+            }
+        }
+
+        if (certificates.length === 0) {
+            throw new Error("contains no certificates");
+        }
+
+        return certificates;
+    } catch (e: any) {
+        throw new Error(
+            `Failed to read Kafka PKCS#12 truststore "${path}": ${e?.message ?? String(e)}`
+        );
+    }
 }
 
 function parseJks(
@@ -82,8 +131,16 @@ function loadTruststore(
         return [data.toString("utf8")];
     }
 
+    if (isPkcs12(data)) {
+        return loadPkcs12Certificates(
+            data,
+            path,
+            password
+        );
+    }
+
     throw new Error(
-        `Unsupported Kafka truststore format at "${path}". Expected JKS or PEM CA bundle`
+        `Unsupported Kafka truststore format at "${path}". Expected JKS, PKCS#12/PFX, or PEM CA bundle`
     );
 }
 
