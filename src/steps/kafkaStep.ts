@@ -50,41 +50,89 @@ function isPkcs12(data: Buffer): boolean {
     }
 }
 
-function loadPkcs12Certificates(
+function parsePkcs12(
     data: Buffer,
     path: string,
     password: string | undefined
-): string[] {
+): any {
     if (password === undefined) {
         throw new Error(
-            `Kafka PKCS#12 truststore "${path}" requires a password`
+            `Kafka PKCS#12 store "${path}" requires a password`
         );
     }
 
     try {
         const der = forge.util.createBuffer(data.toString("binary"));
         const asn1 = forge.asn1.fromDer(der, true);
-        const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
-        const certificates: string[] = [];
-
-        for (const safeContents of p12.safeContents) {
-            for (const safeBag of safeContents.safeBags) {
-                if (safeBag.type === forge.pki.oids.certBag && safeBag.cert) {
-                    certificates.push(forge.pki.certificateToPem(safeBag.cert));
-                }
-            }
-        }
-
-        if (certificates.length === 0) {
-            throw new Error("contains no certificates");
-        }
-
-        return certificates;
+        return forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
     } catch (e: any) {
         throw new Error(
-            `Failed to read Kafka PKCS#12 truststore "${path}": ${e?.message ?? String(e)}`
+            `Failed to read Kafka PKCS#12 store "${path}": ${e?.message ?? String(e)}`
         );
     }
+}
+
+function loadPkcs12Certificates(
+    data: Buffer,
+    path: string,
+    password: string | undefined
+): string[] {
+    const p12 = parsePkcs12(data, path, password);
+    const certificates: string[] = [];
+
+    for (const safeContents of p12.safeContents) {
+        for (const safeBag of safeContents.safeBags) {
+            if (safeBag.type === forge.pki.oids.certBag && safeBag.cert) {
+                certificates.push(forge.pki.certificateToPem(safeBag.cert));
+            }
+        }
+    }
+
+    if (certificates.length === 0) {
+        throw new Error(
+            `Kafka PKCS#12 truststore "${path}" contains no certificates`
+        );
+    }
+
+    return certificates;
+}
+
+function loadPkcs12ClientIdentity(
+    data: Buffer,
+    path: string,
+    storePassword: string | undefined,
+    keyPassword: string | undefined
+): { cert: string; key: string } {
+    const password = storePassword ?? keyPassword;
+    const p12 = parsePkcs12(data, path, password);
+
+    let cert: string | undefined;
+    let key: string | undefined;
+
+    for (const safeContents of p12.safeContents) {
+        for (const safeBag of safeContents.safeBags) {
+            if (!cert && safeBag.type === forge.pki.oids.certBag && safeBag.cert) {
+                cert = forge.pki.certificateToPem(safeBag.cert);
+            }
+
+            if (
+                !key &&
+                (safeBag.type === forge.pki.oids.keyBag ||
+                    safeBag.type === forge.pki.oids.pkcs8ShroudedKeyBag) &&
+                safeBag.key
+            ) {
+                key = forge.pki.privateKeyToPem(safeBag.key);
+            }
+        }
+    }
+
+    if (!cert || !key) {
+        throw new Error(
+            `Kafka PKCS#12 keystore "${path}" must contain both a client certificate and private key`
+        );
+    }
+
+    return { cert, key };
 }
 
 function parseJks(
@@ -169,12 +217,21 @@ function applyClientKeystore(
         return;
     }
 
-    // Non-JKS keystores are passed to Node TLS as PKCS#12/PFX.
-    tls.pfx = data;
-    const passphrase = storePassword ?? keyPassword;
-    if (passphrase?.trim()) {
-        tls.passphrase = passphrase;
+    if (isPkcs12(data)) {
+        const identity = loadPkcs12ClientIdentity(
+            data,
+            path,
+            storePassword,
+            keyPassword
+        );
+        tls.cert = identity.cert;
+        tls.key = identity.key;
+        return;
     }
+
+    throw new Error(
+        `Unsupported Kafka keystore format at "${path}". Expected JKS, PKCS#12/PFX, or PEM certificate/key`
+    );
 }
 
 function buildKafkaSslConfig(ssl: KafkaSslConfig): KafkaTlsConfig {
