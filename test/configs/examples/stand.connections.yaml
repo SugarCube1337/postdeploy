@@ -18,10 +18,10 @@ connections:
         - "${STAND_KAFKA_SMOKE_TOPIC}"
       ssl:
         enabled: true
-        # Client keystore: JKS is converted to PEM; PKCS#12/PFX is passed to Node TLS.
+        # Client keystore: JKS and PKCS#12/PFX are converted to PEM for KafkaJS.
         keystoreLocation: "${STAND_KAFKA_KEYSTORE_LOCATION}"
         keystorePassword: "${STAND_KAFKA_KEYSTORE_PASSWORD}"
-        # Truststore: JKS or PEM CA bundle.
+        # Truststore: JKS, PKCS#12/PFX, or PEM CA bundle.
         truststoreLocation: "${STAND_KAFKA_TRUSTSTORE_LOCATION}"
         truststorePassword: "${STAND_KAFKA_TRUSTSTORE_PASSWORD}"
         keyPassword: "${STAND_KAFKA_KEY_PASSWORD}"
