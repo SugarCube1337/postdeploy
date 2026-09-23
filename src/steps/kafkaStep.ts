@@ -358,10 +358,10 @@ export class KafkaRoundtripStep implements Step {
         // Use a fresh consumer group for every roundtrip. Reusing a fixed
         // group can leave offsets from a previous postdeploy run and make the
         // smoke test dependent on prior executions.
-        const groupId = \`\${this.expect.consume.groupId}-\${Date.now()}\`;
+        const groupId = `${this.expect.consume.groupId}-${Date.now()}`;
         const producer = kafka.producer();
         const consumer = kafka.consumer({ groupId });
-        const fullTopic = cfg.topicPrefix ? \`\${cfg.topicPrefix}.\${this.topic}\` : this.topic;
+        const fullTopic = cfg.topicPrefix ? `${cfg.topicPrefix}.${this.topic}` : this.topic;
 
         let timer: NodeJS.Timeout | undefined;
 
