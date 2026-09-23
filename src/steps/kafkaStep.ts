@@ -514,6 +514,33 @@ export class KafkaRoundtripStep implements Step {
                 })),
             });
 
+            const producedRecord = produced[0];
+            const producedOffset = producedRecord?.baseOffset ?? producedRecord?.offset;
+
+            if (!producedRecord || producedOffset === undefined) {
+                throw new Error(
+                    "Kafka producer did not return partition/offset metadata"
+                );
+            }
+
+            // For a fresh group Kafka may initialize from the latest offset
+            // after the record was produced. Seek explicitly to the offset
+            // acknowledged by the broker so the roundtrip reads this exact
+            // smoke-test message instead of depending on group offset timing.
+            consumer.seek({
+                topic: fullTopic,
+                partition: producedRecord.partition,
+                offset: producedOffset,
+            });
+
+            ctx.log("Kafka consumer seek to produced offset", {
+                topic: fullTopic,
+                ref,
+                groupId,
+                partition: producedRecord.partition,
+                offset: producedOffset,
+            });
+
             const consumed = await withTimeout(
                 Promise.race([matchingMessage, consumerFailure]),
                 timeoutMs,
