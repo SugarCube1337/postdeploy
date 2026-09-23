@@ -412,7 +412,6 @@ export class KafkaRoundtripStep implements Step {
                         const key = message.key?.toString();
 
                         if (key === targetKey) {
-                            consumer.off(consumer.events.GROUP_JOIN, onGroupJoin);
                             finish(true);
                         }
                     },
@@ -423,7 +422,6 @@ export class KafkaRoundtripStep implements Step {
                         groupId,
                         error: error?.message ?? String(error),
                     });
-                    consumer.off(consumer.events.GROUP_JOIN, onGroupJoin);
                     finish(false);
                 });
 
@@ -431,7 +429,6 @@ export class KafkaRoundtripStep implements Step {
                     try {
                         await new Promise<void>((resolveReady) => {
                             const readyListener = () => {
-                                consumer.off(consumer.events.GROUP_JOIN, readyListener);
                                 resolveReady();
                             };
 
