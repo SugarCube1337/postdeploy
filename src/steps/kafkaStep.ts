@@ -304,6 +304,23 @@ function resolveBrokers(cfg: KafkaConnectionConfig): string[] {
     return [];
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+
+        promise.then(
+            (value) => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            (error) => {
+                clearTimeout(timer);
+                reject(error);
+            }
+        );
+    });
+}
+
 function buildKafkaConfig(cfg: KafkaConnectionConfig): KafkaConfig {
     const brokers = resolveBrokers(cfg);
     const base: KafkaConfig = {
@@ -355,15 +372,17 @@ export class KafkaRoundtripStep implements Step {
             };
         }
 
-        // Use a fresh consumer group for every roundtrip. Reusing a fixed
-        // group can leave offsets from a previous postdeploy run and make the
-        // smoke test dependent on prior executions.
+        // A fresh group keeps the smoke test independent from offsets left by
+        // earlier postdeploy runs.
         const groupId = `${this.expect.consume.groupId}-${Date.now()}`;
         const producer = kafka.producer();
         const consumer = kafka.consumer({ groupId });
         const fullTopic = cfg.topicPrefix ? `${cfg.topicPrefix}.${this.topic}` : this.topic;
+        const timeoutMs = this.expect.consume.timeoutMs;
+        const targetKey = this.expect.consume.match.key ?? this.message.key;
 
-        let timer: NodeJS.Timeout | undefined;
+        let removeGroupJoinListener: (() => void) | undefined;
+        let removeFetchStartListener: (() => void) | undefined;
 
         try {
             ctx.log("Kafka connect producer/consumer", {
@@ -377,104 +396,142 @@ export class KafkaRoundtripStep implements Step {
             await consumer.connect();
             await consumer.subscribe({ topic: fullTopic, fromBeginning: false });
 
-            const targetKey = this.expect.consume.match.key ?? this.message.key;
-
-            const got = await new Promise<boolean>((resolve) => {
-                let settled = false;
-
-                const finish = (value: boolean) => {
-                    if (settled) return;
-                    settled = true;
-                    if (timer) clearTimeout(timer);
-                    resolve(value);
-                };
-
-                timer = setTimeout(
-                    () => finish(false),
-                    this.expect.consume.timeoutMs
-                );
-
-                let resolveGroupJoined: (() => void) | undefined;
-                const groupJoined = new Promise<void>((resolve) => {
-                    resolveGroupJoined = resolve;
-                });
-
-                const onGroupJoin = () => {
-                    ctx.log("Kafka consumer ready", {
-                        topic: fullTopic,
-                        ref,
-                        groupId,
-                    });
-                    resolveGroupJoined?.();
-                };
-
-                // KafkaJS in the version used by this project exposes on(),
-                // but not off()/once(). Keep one listener for this short-lived
-                // consumer and resolve the readiness promise on GROUP_JOIN.
-                consumer.on(consumer.events.GROUP_JOIN, onGroupJoin);
-
-                void consumer.run({
-                    eachMessage: async ({ message }) => {
-                        const key = message.key?.toString();
-
-                        if (key === targetKey) {
-                            finish(true);
-                        }
-                    },
-                }).catch((error: any) => {
-                    ctx.log("Kafka consumer run failed", {
-                        topic: fullTopic,
-                        ref,
-                        groupId,
-                        error: error?.message ?? String(error),
-                    });
-                    finish(false);
-                });
-
-                void (async () => {
-                    try {
-                        await groupJoined;
-
-                        ctx.log("Kafka produce", {
-                            topic: fullTopic,
-                            key: this.message.key,
-                            ref,
-                            groupId,
-                        });
-
-                        await producer.send({
-                            topic: fullTopic,
-                            messages: [{
-                                key: this.message.key,
-                                value: this.message.value,
-                            }],
-                        });
-                    } catch (error: any) {
-                        ctx.log("Kafka produce failed", {
-                            topic: fullTopic,
-                            ref,
-                            groupId,
-                            error: error?.message ?? String(error),
-                        });
-                        finish(false);
-                    }
-                })();
+            let resolveFetchStarted: (() => void) | undefined;
+            const fetchStarted = new Promise<void>((resolve) => {
+                resolveFetchStarted = resolve;
             });
 
+            let resolveMatchingMessage:
+                | ((value: { partition: number; offset: string; key?: string }) => void)
+                | undefined;
+            const matchingMessage = new Promise<{
+                partition: number;
+                offset: string;
+                key?: string;
+            }>((resolve) => {
+                resolveMatchingMessage = resolve;
+            });
+
+            removeGroupJoinListener = consumer.on(
+                consumer.events.GROUP_JOIN,
+                () => {
+                    ctx.log("Kafka consumer joined group", {
+                        topic: fullTopic,
+                        ref,
+                        groupId,
+                    });
+                }
+            );
+
+            // For a brand-new group with fromBeginning=false Kafka uses the
+            // latest offset. GROUP_JOIN alone is not enough: if we publish at
+            // that exact moment, offset initialization may still race with the
+            // produced record. FETCH_START means the fetch loop is actually
+            // running and the starting offsets have been resolved.
+            removeFetchStartListener = consumer.on(
+                consumer.events.FETCH_START,
+                () => {
+                    resolveFetchStarted?.();
+                }
+            );
+
+            // consumer.run() is intentionally not awaited: it owns the
+            // long-running fetch loop and finishes only when the consumer stops.
+            void consumer.run({
+                eachMessage: async ({ partition, message }) => {
+                    const key = message.key?.toString();
+                    const offset = message.offset;
+                    const matched = key === targetKey;
+
+                    ctx.log("Kafka message consumed", {
+                        topic: fullTopic,
+                        ref,
+                        groupId,
+                        partition,
+                        offset,
+                        key,
+                        matched,
+                    });
+
+                    if (matched) {
+                        resolveMatchingMessage?.({ partition, offset, key });
+                    }
+                },
+            }).catch((error: any) => {
+                ctx.log("Kafka consumer run failed", {
+                    topic: fullTopic,
+                    ref,
+                    groupId,
+                    error: error?.message ?? String(error),
+                });
+            });
+
+            await withTimeout(
+                fetchStarted,
+                timeoutMs,
+                `Kafka consumer did not start fetching within ${timeoutMs} ms`
+            );
+
+            ctx.log("Kafka consumer fetch loop ready", {
+                topic: fullTopic,
+                ref,
+                groupId,
+            });
+
+            ctx.log("Kafka produce", {
+                topic: fullTopic,
+                key: this.message.key,
+                ref,
+                groupId,
+            });
+
+            const produced = await producer.send({
+                topic: fullTopic,
+                messages: [{
+                    key: this.message.key,
+                    value: this.message.value,
+                }],
+            });
+
+            ctx.log("Kafka produce acknowledged", {
+                topic: fullTopic,
+                ref,
+                groupId,
+                records: produced.map((item) => ({
+                    partition: item.partition,
+                    baseOffset: item.baseOffset,
+                    errorCode: item.errorCode,
+                })),
+            });
+
+            const consumed = await withTimeout(
+                matchingMessage,
+                timeoutMs,
+                `Did not consume matching message within ${timeoutMs} ms`
+            );
+
             return {
-                status: got ? "PASS" : "FAIL",
+                status: "PASS",
                 durationMs: Date.now() - t0,
-                error: got ? undefined : "Did not consume matching message within timeout",
-                details: { topic: fullTopic, ref, groupId },
+                details: {
+                    topic: fullTopic,
+                    ref,
+                    groupId,
+                    partition: consumed.partition,
+                    offset: consumed.offset,
+                    key: consumed.key,
+                },
             };
         } catch (e: any) {
             return {
                 status: "FAIL",
                 durationMs: Date.now() - t0,
                 error: e?.message ?? String(e),
+                details: { topic: fullTopic, ref, groupId },
             };
         } finally {
-            if (timer) clearTimeout(timer);
+            removeFetchStartListener?.();
+            removeGroupJoinListener?.();
             await consumer.disconnect().catch(() => undefined);
             await producer.disconnect().catch(() => undefined);
         }
