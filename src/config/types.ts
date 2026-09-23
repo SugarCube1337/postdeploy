@@ -24,10 +24,11 @@ export type KafkaSslConfig = {
     certFile?: string;
     keyFile?: string;
 
-    // Stand format. KafkaJS/Node supports PKCS#12/PFX keystore and PEM CA truststore.
+    // Stand format. JKS and PKCS#12/PFX stores are converted to PEM material for KafkaJS.
     keystoreLocation?: string;
     keystorePassword?: string;
     truststoreLocation?: string;
+    truststorePassword?: string;
     keyPassword?: string;
 
     rejectUnauthorized?: boolean;

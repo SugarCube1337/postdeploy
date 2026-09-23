@@ -21,6 +21,7 @@ connections:
         keystoreLocation: "${ASCM_DEV_KAFKA_KEYSTORE_LOCATION}"
         keystorePassword: "${ASCM_DEV_KAFKA_KEYSTORE_PASSWORD}"
         truststoreLocation: "${ASCM_DEV_KAFKA_TRUSTSTORE_LOCATION}"
+        truststorePassword: "${ASCM_DEV_KAFKA_TRUSTSTORE_PASSWORD}"
         keyPassword: "${ASCM_DEV_KAFKA_KEY_PASSWORD}"
         rejectUnauthorized: true
 
