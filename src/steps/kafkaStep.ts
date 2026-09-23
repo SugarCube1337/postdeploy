@@ -394,19 +394,25 @@ export class KafkaRoundtripStep implements Step {
                     this.expect.consume.timeoutMs
                 );
 
+                let resolveGroupJoined: (() => void) | undefined;
+                const groupJoined = new Promise<void>((resolve) => {
+                    resolveGroupJoined = resolve;
+                });
+
                 const onGroupJoin = () => {
                     ctx.log("Kafka consumer ready", {
                         topic: fullTopic,
                         ref,
                         groupId,
                     });
+                    resolveGroupJoined?.();
                 };
 
+                // KafkaJS in the version used by this project exposes on(),
+                // but not off()/once(). Keep one listener for this short-lived
+                // consumer and resolve the readiness promise on GROUP_JOIN.
                 consumer.on(consumer.events.GROUP_JOIN, onGroupJoin);
 
-                // consumer.run() starts the background runner. Do not await it:
-                // it is a long-running operation. We wait for GROUP_JOIN instead
-                // so the consumer has an assignment before the message is sent.
                 void consumer.run({
                     eachMessage: async ({ message }) => {
                         const key = message.key?.toString();
@@ -427,13 +433,7 @@ export class KafkaRoundtripStep implements Step {
 
                 void (async () => {
                     try {
-                        await new Promise<void>((resolveReady) => {
-                            const readyListener = () => {
-                                resolveReady();
-                            };
-
-                            consumer.on(consumer.events.GROUP_JOIN, readyListener);
-                        });
+                        await groupJoined;
 
                         ctx.log("Kafka produce", {
                             topic: fullTopic,
