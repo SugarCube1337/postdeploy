@@ -231,6 +231,19 @@ function validateKafkaConnection(
                     "keyPassword requires keystoreLocation or keyFile"
                 );
             }
+
+            if (!isNonEmptyString(ssl.keystoreLocation)) {
+                const hasCertFile = isNonEmptyString(ssl.certFile);
+                const hasKeyFile = isNonEmptyString(ssl.keyFile);
+
+                if (hasCertFile !== hasKeyFile) {
+                    pushError(
+                        errors,
+                        `${path}.ssl`,
+                        "certFile and keyFile must be provided together"
+                    );
+                }
+            }
         }
     }
 }
