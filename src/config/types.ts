@@ -24,7 +24,7 @@ export type KafkaSslConfig = {
     certFile?: string;
     keyFile?: string;
 
-    // Stand format. JKS is converted to PEM; PKCS#12/PFX keystores are passed to Node TLS.
+    // Stand format. JKS and PKCS#12/PFX stores are converted to PEM material for KafkaJS.
     keystoreLocation?: string;
     keystorePassword?: string;
     truststoreLocation?: string;
