@@ -230,7 +230,7 @@ function applyClientKeystore(
     }
 
     throw new Error(
-        `Unsupported Kafka keystore format at "${path}". Expected JKS, PKCS#12/PFX, or PEM certificate/key`
+        `Unsupported Kafka keystore format at "${path}". Expected JKS or PKCS#12/PFX; use certFile/keyFile for PEM`
     );
 }
 
