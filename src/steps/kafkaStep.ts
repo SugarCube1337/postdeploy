@@ -355,14 +355,23 @@ export class KafkaRoundtripStep implements Step {
             };
         }
 
+        // Use a fresh consumer group for every roundtrip. Reusing a fixed
+        // group can leave offsets from a previous postdeploy run and make the
+        // smoke test dependent on prior executions.
+        const groupId = \`\${this.expect.consume.groupId}-\${Date.now()}\`;
         const producer = kafka.producer();
-        const consumer = kafka.consumer({ groupId: this.expect.consume.groupId });
-        const fullTopic = cfg.topicPrefix ? `${cfg.topicPrefix}.${this.topic}` : this.topic;
+        const consumer = kafka.consumer({ groupId });
+        const fullTopic = cfg.topicPrefix ? \`\${cfg.topicPrefix}.\${this.topic}\` : this.topic;
 
         let timer: NodeJS.Timeout | undefined;
 
         try {
-            ctx.log("Kafka connect producer/consumer", { topic: fullTopic, ref, brokers });
+            ctx.log("Kafka connect producer/consumer", {
+                topic: fullTopic,
+                ref,
+                brokers,
+                groupId,
+            });
 
             await producer.connect();
             await consumer.connect();
@@ -370,28 +379,96 @@ export class KafkaRoundtripStep implements Step {
 
             const targetKey = this.expect.consume.match.key ?? this.message.key;
 
-            const got = await new Promise<boolean>(async (resolve) => {
-                timer = setTimeout(() => resolve(false), this.expect.consume.timeoutMs);
+            const got = await new Promise<boolean>((resolve) => {
+                let settled = false;
 
-                await consumer.run({
+                const finish = (value: boolean) => {
+                    if (settled) return;
+                    settled = true;
+                    if (timer) clearTimeout(timer);
+                    resolve(value);
+                };
+
+                timer = setTimeout(
+                    () => finish(false),
+                    this.expect.consume.timeoutMs
+                );
+
+                const onGroupJoin = () => {
+                    ctx.log("Kafka consumer ready", {
+                        topic: fullTopic,
+                        ref,
+                        groupId,
+                    });
+                };
+
+                consumer.on(consumer.events.GROUP_JOIN, onGroupJoin);
+
+                // consumer.run() starts the background runner. Do not await it:
+                // it is a long-running operation. We wait for GROUP_JOIN instead
+                // so the consumer has an assignment before the message is sent.
+                void consumer.run({
                     eachMessage: async ({ message }) => {
                         const key = message.key?.toString();
-                        if (key === targetKey) resolve(true);
+
+                        if (key === targetKey) {
+                            consumer.off(consumer.events.GROUP_JOIN, onGroupJoin);
+                            finish(true);
+                        }
                     },
+                }).catch((error: any) => {
+                    ctx.log("Kafka consumer run failed", {
+                        topic: fullTopic,
+                        ref,
+                        groupId,
+                        error: error?.message ?? String(error),
+                    });
+                    consumer.off(consumer.events.GROUP_JOIN, onGroupJoin);
+                    finish(false);
                 });
 
-                ctx.log("Kafka produce", { topic: fullTopic, key: this.message.key, ref });
-                await producer.send({
-                    topic: fullTopic,
-                    messages: [{ key: this.message.key, value: this.message.value }],
-                });
+                void (async () => {
+                    try {
+                        await new Promise<void>((resolveReady) => {
+                            const readyListener = () => {
+                                consumer.off(consumer.events.GROUP_JOIN, readyListener);
+                                resolveReady();
+                            };
+
+                            consumer.on(consumer.events.GROUP_JOIN, readyListener);
+                        });
+
+                        ctx.log("Kafka produce", {
+                            topic: fullTopic,
+                            key: this.message.key,
+                            ref,
+                            groupId,
+                        });
+
+                        await producer.send({
+                            topic: fullTopic,
+                            messages: [{
+                                key: this.message.key,
+                                value: this.message.value,
+                            }],
+                        });
+                    } catch (error: any) {
+                        ctx.log("Kafka produce failed", {
+                            topic: fullTopic,
+                            ref,
+                            groupId,
+                            error: error?.message ?? String(error),
+                        });
+                        finish(false);
+                    }
+                })();
             });
 
             return {
                 status: got ? "PASS" : "FAIL",
                 durationMs: Date.now() - t0,
                 error: got ? undefined : "Did not consume matching message within timeout",
-                details: { topic: fullTopic, ref },
+                details: { topic: fullTopic, ref, groupId },
             };
         } catch (e: any) {
             return {
