@@ -412,6 +412,11 @@ export class KafkaRoundtripStep implements Step {
                 resolveMatchingMessage = resolve;
             });
 
+            let rejectConsumerFailure: ((error: Error) => void) | undefined;
+            const consumerFailure = new Promise<never>((_, reject) => {
+                rejectConsumerFailure = reject;
+            });
+
             removeGroupJoinListener = consumer.on(
                 consumer.events.GROUP_JOIN,
                 () => {
@@ -458,16 +463,21 @@ export class KafkaRoundtripStep implements Step {
                     }
                 },
             }).catch((error: any) => {
+                const normalizedError = error instanceof Error
+                    ? error
+                    : new Error(error?.message ?? String(error));
+
                 ctx.log("Kafka consumer run failed", {
                     topic: fullTopic,
                     ref,
                     groupId,
-                    error: error?.message ?? String(error),
+                    error: normalizedError.message,
                 });
+                rejectConsumerFailure?.(normalizedError);
             });
 
             await withTimeout(
-                fetchStarted,
+                Promise.race([fetchStarted, consumerFailure]),
                 timeoutMs,
                 `Kafka consumer did not start fetching within ${timeoutMs} ms`
             );
@@ -505,7 +515,7 @@ export class KafkaRoundtripStep implements Step {
             });
 
             const consumed = await withTimeout(
-                matchingMessage,
+                Promise.race([matchingMessage, consumerFailure]),
                 timeoutMs,
                 `Did not consume matching message within ${timeoutMs} ms`
             );
